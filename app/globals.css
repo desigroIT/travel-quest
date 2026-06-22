@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+
+
+:root {
+  --background:     #522367;
+  --foreground:     #FFFFFF;
+
+  /* ── Accent colour system (injected by TourTypeContext) ── */
+  /* Defaults = inbound (green). Context overrides on mount.  */
+  --accent:         #4A9B7F;
+  --accent-light:   #5FB896;
+  --accent-dark:    #3A7A63;
+  --accent-glow:    rgba(74,155,127,0.22);
+  --accent-subtle:  rgba(74,155,127,0.10);
+  --accent-hue:     155;
+  --bg-tint:        #3D1950;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-serif: 'Playfair Display', Georgia, serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: 'Inter', system-ui, sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: #3D1950;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--accent);
+  border-radius: 5px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-light);
+}
+
+/* Utility classes */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* Testimonial smooth horizontal auto-scroll */
+@keyframes testimonial-scroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.testimonial-scroll {
+  animation: testimonial-scroll 45s linear infinite;
+}
+
+.testimonial-scroll:hover {
+  animation-play-state: paused;
+}
