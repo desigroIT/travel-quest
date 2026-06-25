@@ -3,6 +3,7 @@ export interface ItineraryDay {
   title: string;
   description: string;
   accommodation?: string;
+  images?: string[];
 }
 
 export interface ItineraryPart {
@@ -23,6 +24,7 @@ export interface Tour {
   category: string;
   highlights: string[];
   color: string;
+  disableDefaultItineraryImages?: boolean;
   includes?: string[];
   excludes?: string[];
   keyDestinations?: string[];
@@ -30,6 +32,8 @@ export interface Tour {
   tourMood?: string;
   itinerary?: ItineraryPart[];
   wildlife?: { name: string; image: string }[];
+  useDefault?: boolean;
+  showPrice?: boolean;
 }
 
 export interface Destination {

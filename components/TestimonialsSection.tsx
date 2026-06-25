@@ -51,13 +51,13 @@ export default function TestimonialsSection() {
 
   const activeTestimonials = config.useDefault || config.testimonials.length === 0
     ? testimonials.map(item => ({
-        id: item.id,
-        name: item.name,
-        country: item.country,
-        rating: item.rating,
-        review: item.text,
-        profileImage: ''
-      }))
+      id: item.id,
+      name: item.name,
+      country: item.country,
+      rating: item.rating,
+      review: item.text,
+      profileImage: ''
+    }))
     : config.testimonials;
 
   // Duplicate the array for seamless looping
@@ -75,7 +75,7 @@ export default function TestimonialsSection() {
           className="text-center"
         >
           <p className="text-emerald text-sm tracking-[0.3em] uppercase mb-4">{t.subtitle}</p>
-          <h2 className="font-serif text-5xl md:text-6xl font-bold text-white">{t.title}</h2>
+          <h2 className="font-serif text-5xl md:text-6xl font-bold text-[#FF3B30]">{t.title}</h2>
         </motion.div>
       </div>
 
@@ -93,9 +93,9 @@ export default function TestimonialsSection() {
               key={`${testimonial.id}-${index}`}
               className="flex-shrink-0 w-[380px] mx-3"
             >
-              <div className="h-full bg-white shadow-xl border border-white/20 rounded-2xl p-8 hover:-translate-y-1 transition-all duration-500 relative overflow-hidden group/card">
+              <div className="h-full bg-[#003580] shadow-xl border border-[#002b66] rounded-2xl p-8 hover:-translate-y-1 transition-all duration-500 relative overflow-hidden group/card">
                 {/* Decorative quote icon */}
-                <Quote className="absolute top-6 right-6 w-10 h-10 text-[#522367]/10 group-hover/card:text-[#522367]/20 transition-colors duration-500" />
+                <Quote className="absolute top-6 right-6 w-10 h-10 text-white/10 group-hover/card:text-white/20 transition-colors duration-500" />
 
                 {/* Stars */}
                 <div className="flex space-x-1 mb-5">
@@ -105,19 +105,19 @@ export default function TestimonialsSection() {
                 </div>
 
                 {/* Quote icon inline */}
-                <div className="w-10 h-10 bg-[#522367]/5 rounded-xl flex items-center justify-center mb-5 border border-[#522367]/10">
-                  <Quote className="w-5 h-5 text-[#522367]" />
+                <div className="w-10 h-10 bg-[#FF3B30] rounded-xl flex items-center justify-center mb-5 shadow-md">
+                  <Quote className="w-5 h-5 text-white" />
                 </div>
 
                 {/* Quote Text */}
-                <p className="text-[#522367]/90 text-[15px] leading-relaxed mb-8 italic line-clamp-5">
+                <p className="text-white/90 text-[15px] leading-relaxed mb-8 italic line-clamp-5">
                   &ldquo;{testimonial.review}&rdquo;
                 </p>
 
                 {/* Author */}
                 <div className="flex items-center space-x-4 mt-auto">
                   {testimonial.profileImage ? (
-                    <div className="relative w-11 h-11 rounded-full overflow-hidden border border-[#522367]/20 shrink-0">
+                    <div className="relative w-11 h-11 rounded-full overflow-hidden border border-white/20 shrink-0">
                       <Image
                         src={testimonial.profileImage}
                         alt={testimonial.name}
@@ -126,28 +126,26 @@ export default function TestimonialsSection() {
                       />
                     </div>
                   ) : (
-                    <div className="w-11 h-11 bg-[#522367]/5 rounded-full flex items-center justify-center border border-[#522367]/20 shrink-0">
-                      <span className="text-[#522367] font-bold text-base">
+                    <div className="w-11 h-11 bg-[#FF3B30] rounded-full flex items-center justify-center shadow-md shrink-0">
+                      <span className="text-white font-bold text-base">
                         {testimonial.name.charAt(0)}
                       </span>
                     </div>
                   )}
                   <div>
-                    <p className="text-[#522367] font-semibold text-sm">{testimonial.name}</p>
-                    <p className="text-[#522367]/60 text-xs tracking-wide">{testimonial.country}</p>
+                    <p className="text-white font-semibold text-sm">{testimonial.name}</p>
+                    <p className="text-white/60 text-xs tracking-wide">{testimonial.country}</p>
                   </div>
                 </div>
 
                 {/* Bottom accent line */}
-                <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-gradient-to-r from-transparent via-[#522367]/40 to-transparent opacity-0 group-hover/card:opacity-100 transition-opacity duration-500" />
+                <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-gradient-to-r from-transparent via-[#FF3B30] to-transparent opacity-0 group-hover/card:opacity-100 transition-opacity duration-500" />
               </div>
             </div>
           ))}
         </div>
 
-        {/* Black Overlay on Edges (Hidden on mobile) */}
-        <div className="absolute inset-y-0 left-0 w-52 bg-gradient-to-r from-[#522367] via-[#522367]/90 to-transparent pointer-events-none z-10 hidden md:block" />
-        <div className="absolute inset-y-0 right-0 w-52 bg-gradient-to-l from-[#522367] via-[#522367]/90 to-transparent pointer-events-none z-10 hidden md:block" />
+        {/* Edges Overlay Removed */}
       </div>
     </section>
   );

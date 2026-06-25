@@ -60,7 +60,7 @@ export default function PopularDestinations() {
           <p className="text-white/80 text-xs md:text-sm font-bold tracking-[0.25em] uppercase mb-3">
             EXPLORE SRI LANKA
           </p>
-          <h2 className="font-serif text-4xl md:text-5xl lg:text-6xl font-bold text-white mb-4 tracking-tight">
+          <h2 className="font-serif text-4xl md:text-5xl lg:text-6xl font-bold text-[#FF3B30] mb-4 tracking-tight">
             POPULAR DESTINATIONS
           </h2>
           <p className="text-white/60 text-sm md:text-base max-w-md mx-auto leading-relaxed">
@@ -74,11 +74,10 @@ export default function PopularDestinations() {
             <button
               key={cat.id}
               onClick={() => setActiveFilter(cat.id)}
-              className={`relative px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all duration-300 ${
-                activeFilter === cat.id
-                  ? 'text-[#522367] bg-white shadow-lg shadow-black/15'
-                  : 'text-white/70 hover:text-white bg-white/5 border border-white/10 hover:bg-white/10'
-              }`}
+              className={`relative px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all duration-300 ${activeFilter === cat.id
+                  ? 'text-white bg-[#FF3B30] shadow-lg shadow-[#FF3B30]/30'
+                  : 'text-[#FF3B30] bg-transparent border border-[#FF3B30]/50 hover:bg-[#FF3B30] hover:text-white'
+                }`}
             >
               {cat.label}
             </button>
@@ -141,12 +140,12 @@ export default function PopularDestinations() {
 
                     <div className="flex items-center gap-3 pt-2">
                       <Link href={`/destinations#${dest.id}`} className="flex-1">
-                        <button className="w-full bg-white hover:bg-white/90 text-[#522367] font-bold text-[11px] uppercase tracking-wider py-2.5 px-4 rounded-xl transition-all duration-300">
+                        <button className="w-full bg-[#FF3B30] hover:bg-[#e6352b] text-white font-bold text-[11px] uppercase tracking-wider py-2.5 px-4 rounded-xl transition-all duration-300">
                           Read More
                         </button>
                       </Link>
                       <Link href={`/tours?destination=${dest.id}`} className="flex-1">
-                        <button className="w-full bg-transparent hover:bg-white/10 border border-white/30 hover:border-white text-white font-bold text-[11px] uppercase tracking-wider py-2.5 px-4 rounded-xl transition-all duration-300">
+                        <button className="w-full bg-[#FF3B30]/20 hover:bg-[#FF3B30] border border-[#FF3B30]/50 hover:border-[#FF3B30] text-white font-bold text-[11px] uppercase tracking-wider py-2.5 px-4 rounded-xl transition-all duration-300">
                           Explore Now
                         </button>
                       </Link>
@@ -161,7 +160,7 @@ export default function PopularDestinations() {
         {/* View All CTA */}
         <div className="flex justify-center mt-16">
           <Link href="/destinations">
-            <button className="inline-flex items-center gap-2 border border-white/20 hover:border-white/60 bg-white/5 hover:bg-white/10 text-white font-bold uppercase text-xs tracking-widest px-8 py-4 rounded-full transition-all duration-300 group shadow-lg">
+            <button className="inline-flex items-center gap-2 border border-transparent hover:border-white/20 bg-[#FF3B30] hover:bg-[#e6352b] text-white font-bold uppercase text-xs tracking-widest px-8 py-4 rounded-full transition-all duration-300 group shadow-lg shadow-[#FF3B30]/30">
               View All Destinations
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </button>

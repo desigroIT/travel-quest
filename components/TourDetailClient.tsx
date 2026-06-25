@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   XCircle,
   ArrowLeft,
+  ChevronLeft,
   ChevronRight,
   Building2,
   Compass,
@@ -15,7 +16,72 @@ import {
   Tag,
 } from 'lucide-react';
 import { useTours } from '@/lib/useTours';
-import { useRef } from 'react';
+import { useRef, useState, useEffect } from 'react';
+
+type LightboxData = {
+  images: string[];
+  currentIndex: number;
+};
+
+function PartImageCarousel({ images, setLightboxData }: { images: string[], setLightboxData: (data: LightboxData | null) => void }) {
+  const [currentIndex, setCurrentIndex] = useState(0);
+
+  useEffect(() => {
+    if (images.length <= 1) return;
+    const interval = setInterval(() => {
+      setCurrentIndex((prev) => (prev + 1) % images.length);
+    }, 4000);
+    return () => clearInterval(interval);
+  }, [images.length]);
+
+  const goToNext = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCurrentIndex((prev) => (prev + 1) % images.length);
+  };
+  
+  const goToPrev = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setCurrentIndex((prev) => (prev - 1 + images.length) % images.length);
+  };
+
+  return (
+    <>
+      <div 
+        className="absolute inset-0 bg-cover bg-center transition-all duration-700 cursor-pointer"
+        style={{ backgroundImage: `url(${images[currentIndex]})` }}
+        onClick={() => setLightboxData({ images, currentIndex })}
+      />
+      <div className="absolute inset-0 bg-gradient-to-t from-obsidian/40 to-transparent pointer-events-none" />
+      
+      {images.length > 1 && (
+        <>
+          <button 
+            onClick={goToPrev}
+            className="absolute left-4 top-1/2 -translate-y-1/2 bg-black/40 hover:bg-black/70 text-white p-2 rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <button 
+            onClick={goToNext}
+            className="absolute right-4 top-1/2 -translate-y-1/2 bg-black/40 hover:bg-black/70 text-white p-2 rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
+          
+          <div className="absolute bottom-4 left-0 right-0 flex justify-center gap-1.5 z-10 px-4 flex-wrap">
+            {images.map((_, i) => (
+              <button
+                key={i}
+                onClick={(e) => { e.stopPropagation(); setCurrentIndex(i); }}
+                className={`w-2 h-2 rounded-full transition-all ${i === currentIndex ? 'bg-red-600 scale-125' : 'bg-white/50 hover:bg-white/80'}`}
+              />
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
 
 interface TourDetailClientProps {
   id: string;
@@ -24,7 +90,10 @@ interface TourDetailClientProps {
 export default function TourDetailClient({ id }: TourDetailClientProps) {
   const { inboundTours, outboundTours, loading } = useTours();
   const tour = [...inboundTours, ...outboundTours].find((t) => t.id === id);
+  const isOutbound = outboundTours.some((t) => t.id === id);
+  const currency = isOutbound ? 'LKR ' : '$';
   const heroRef = useRef<HTMLDivElement>(null);
+  const [lightboxData, setLightboxData] = useState<LightboxData | null>(null);
 
   const { scrollYProgress } = useScroll({
     target: heroRef,
@@ -37,19 +106,19 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
 
   if (loading && !tour) {
     return (
-      <div className="min-h-screen bg-obsidian flex flex-col items-center justify-center gap-4">
-        <div className="w-8 h-8 border-4 border-emerald border-t-transparent rounded-full animate-spin" />
-        <span className="text-white/60 text-sm font-semibold">Loading tour details...</span>
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center gap-4">
+        <div className="w-8 h-8 border-4 border-red-600 border-t-transparent rounded-full animate-spin" />
+        <span className="text-[#003580] text-sm font-semibold">Loading tour details...</span>
       </div>
     );
   }
 
   if (!tour) {
     return (
-      <div className="min-h-screen bg-obsidian flex items-center justify-center">
+      <div className="min-h-screen bg-white flex items-center justify-center">
         <div className="text-center">
-          <h1 className="font-serif text-5xl text-white mb-4">Tour Not Found</h1>
-          <Link href="/tours" className="text-emerald hover:text-emerald-light transition-colors">
+          <h1 className="font-serif text-5xl text-[#003580] mb-4">Tour Not Found</h1>
+          <Link href="/tours" className="text-red-600 hover:text-red-700 transition-colors">
             &larr; Back to Tours
           </Link>
         </div>
@@ -58,7 +127,7 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
   }
 
   return (
-    <div className="min-h-screen bg-obsidian">
+    <div className="min-h-screen bg-white">
       {/* ===== HERO SECTION ===== */}
       <section ref={heroRef} className="relative h-[85vh] overflow-hidden">
         {/* Parallax Background */}
@@ -113,7 +182,7 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
                 transition={{ duration: 0.6, delay: 0.5 }}
                 className="flex items-center space-x-3 text-white/70 mb-4"
               >
-                <Calendar className="w-4 h-4 text-emerald" />
+                <Calendar className="w-4 h-4 text-red-400" />
                 <span className="text-sm tracking-wider">{tour.duration}</span>
               </motion.div>
 
@@ -128,12 +197,13 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
             </div>
 
             {/* Price Badge (Bottom Right) */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.8, delay: 0.5 }}
-              className="flex-shrink-0 self-start md:self-end p-2.5 border border-white/20 rounded-full shadow-[0_25px_60px_rgba(0,0,0,0.4)] bg-white/5 backdrop-blur-md"
-            >
+            {tour.showPrice !== false && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.8, delay: 0.5 }}
+                className="flex-shrink-0 self-start md:self-end p-2.5 border border-white/20 rounded-full shadow-[0_25px_60px_rgba(0,0,0,0.4)] bg-white/5 backdrop-blur-md"
+              >
               <div className="w-36 h-36 rounded-full bg-white flex flex-col items-center justify-center border-2 border-dashed border-[#522367]/15 p-4">
                 <Tag className="w-3.5 h-3.5 text-[#522367]/50 mb-1" />
                 <span className="text-[#522367]/60 text-[9px] tracking-[0.15em] uppercase font-bold text-center">
@@ -145,24 +215,25 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
                     <>
                       <div className="flex items-center gap-1.5 mb-1">
                         <span className="text-[#522367]/40 line-through text-xs font-semibold">
-                          ${tour.price.toLocaleString()}
+                          {currency}{tour.price.toLocaleString()}
                         </span>
                         <span className="text-[9px] bg-red-500/10 text-red-600 font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wider">
-                          Save ${(tour.price - tour.discountPrice).toLocaleString()}
+                          Save {currency}{(tour.price - tour.discountPrice).toLocaleString()}
                         </span>
                       </div>
                       <span className="font-serif text-[#310f3c] text-3xl font-black tracking-tight leading-none">
-                        ${tour.discountPrice.toLocaleString()}
+                        {currency}{tour.discountPrice.toLocaleString()}
                       </span>
                     </>
                   ) : (
                     <span className="font-serif text-[#310f3c] text-3xl font-black tracking-tight leading-none">
-                      ${tour.price.toLocaleString()}
+                      {currency}{tour.price.toLocaleString()}
                     </span>
                   )}
                 </div>
               </div>
             </motion.div>
+            )}
           </div>
         </motion.div>
 
@@ -176,7 +247,7 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
             <motion.div
               animate={{ y: [0, 12, 0] }}
               transition={{ repeat: Infinity, duration: 2 }}
-              className="w-1.5 h-1.5 rounded-full bg-emerald"
+              className="w-1.5 h-1.5 rounded-full bg-red-500"
             />
           </div>
         </motion.div>
@@ -210,7 +281,7 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
                 viewport={{ once: true }}
                 transition={{ duration: 0.5 }}
               >
-                <h2 className="font-serif text-3xl md:text-4xl font-bold text-white mb-6">
+                <h2 className="font-serif text-3xl md:text-4xl font-bold text-[#003580] mb-6">
                   Tour Overview
                 </h2>
               </motion.div>
@@ -226,16 +297,16 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
                     transition={{ duration: 0.5 }}
                   >
                     <div className="flex items-center space-x-2 mb-5">
-                      <CheckCircle2 className="w-5 h-5 text-emerald" />
-                      <h3 className="text-emerald text-xs tracking-[0.25em] uppercase font-semibold">
+                      <CheckCircle2 className="w-5 h-5 text-red-600" />
+                      <h3 className="text-red-600 text-xs tracking-[0.25em] uppercase font-semibold">
                         This Tour Includes
                       </h3>
                     </div>
                     <ul className="space-y-4">
                       {tour.includes.map((item, i) => (
                         <li key={i} className="flex items-start space-x-3">
-                          <ChevronRight className="w-4 h-4 text-emerald mt-1 flex-shrink-0" />
-                          <span className="text-white/70 text-sm leading-relaxed">{item}</span>
+                          <ChevronRight className="w-4 h-4 text-red-600 mt-1 flex-shrink-0" />
+                          <span className="text-[#003580] text-sm leading-relaxed">{item}</span>
                         </li>
                       ))}
                     </ul>
@@ -251,16 +322,16 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
                     transition={{ duration: 0.5 }}
                   >
                     <div className="flex items-center space-x-2 mb-5">
-                      <XCircle className="w-5 h-5 text-red-400" />
-                      <h3 className="text-red-400 text-xs tracking-[0.25em] uppercase font-semibold">
+                      <XCircle className="w-5 h-5 text-red-600" />
+                      <h3 className="text-red-600 text-xs tracking-[0.25em] uppercase font-semibold">
                         This Tour Excludes
                       </h3>
                     </div>
                     <ul className="space-y-4">
                       {tour.excludes.map((item, i) => (
                         <li key={i} className="flex items-start space-x-3">
-                          <ChevronRight className="w-4 h-4 text-red-400/60 mt-1 flex-shrink-0" />
-                          <span className="text-white/70 text-sm leading-relaxed">{item}</span>
+                          <ChevronRight className="w-4 h-4 text-red-600 mt-1 flex-shrink-0" />
+                          <span className="text-[#003580] text-sm leading-relaxed">{item}</span>
                         </li>
                       ))}
                     </ul>
@@ -277,36 +348,44 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.6 }}
-                className="bg-white/[0.04] backdrop-blur-md border border-white/[0.08] rounded-2xl p-6"
+                className="bg-gradient-to-br from-[#003580] to-[#001a40] backdrop-blur-xl border border-white/10 shadow-2xl shadow-[#003580]/20 rounded-3xl p-8 relative overflow-hidden group"
               >
-                <h3 className="font-serif text-2xl font-bold text-white mb-2">
-                  Route of {tour.title}
+                {/* Decorative glow */}
+                <div className="absolute -top-20 -right-20 w-64 h-64 bg-red-600/10 blur-[80px] rounded-full group-hover:bg-red-600/20 transition-all duration-700" />
+
+                <h3 className="font-serif text-3xl font-bold text-white mb-2 relative z-10">
+                  Route Map
                 </h3>
-                <p className="text-white/40 text-xs tracking-wider uppercase mb-4">
-                  Key Destinations & Journey Map
+                <p className="text-white/40 text-[10px] tracking-[0.2em] uppercase mb-6 relative z-10">
+                  Key Destinations & Journey
                 </p>
 
                 {/* Sri Lanka Map Placeholder */}
-                <div className="relative w-full h-[200px] bg-emerald/5 rounded-xl border border-emerald/10 flex items-center justify-center mb-6 overflow-hidden">
-                  <div className="absolute inset-0 opacity-10">
-                    <svg viewBox="0 0 200 300" className="w-full h-full" fill="none">
+                <div className="relative z-10 w-full h-[200px] bg-white/[0.02] rounded-2xl border border-white/[0.05] flex items-center justify-center mb-8 overflow-hidden group-hover:border-red-500/20 transition-colors duration-500">
+                  <div className="absolute inset-0 opacity-10 flex items-center justify-center">
+                    <svg viewBox="0 0 200 300" className="w-auto h-full py-4" fill="none">
                       <path
                         d="M100 20 C85 40, 60 60, 55 90 C50 120, 55 150, 65 175 C75 200, 90 230, 95 250 C98 260, 100 270, 100 280 C100 270, 102 260, 105 250 C110 230, 125 200, 135 175 C145 150, 150 120, 145 90 C140 60, 115 40, 100 20Z"
-                        fill="#4A9B7F"
-                        opacity="0.3"
+                        fill="#ffffff"
+                        opacity="0.5"
                       />
                     </svg>
                   </div>
-                  <div className="z-10 text-center">
-                    <Compass className="w-8 h-8 text-emerald/50 mx-auto mb-2" />
-                    <p className="text-emerald/50 text-xs uppercase tracking-wider">Sri Lanka</p>
+                  <div className="z-10 text-center flex flex-col items-center">
+                    <div className="w-12 h-12 rounded-full bg-red-600/20 flex items-center justify-center mb-3 group-hover:scale-110 group-hover:bg-red-600/30 transition-all duration-500 shadow-lg shadow-red-600/10">
+                      <Compass className="w-6 h-6 text-red-400" />
+                    </div>
+                    <p className="text-white/70 text-xs font-bold uppercase tracking-[0.2em]">Sri Lanka</p>
                   </div>
                 </div>
 
                 {/* Key Destinations */}
                 {tour.keyDestinations && (
-                  <div>
-                    <h4 className="text-white font-semibold text-sm mb-4">Key Destinations</h4>
+                  <div className="relative z-10">
+                    <h4 className="text-white font-semibold text-sm mb-4 flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-red-500" />
+                      Destinations
+                    </h4>
                     <ul className="space-y-3">
                       {tour.keyDestinations.map((dest, i) => (
                         <motion.li
@@ -315,11 +394,13 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
                           whileInView={{ opacity: 1, x: 0 }}
                           viewport={{ once: true }}
                           transition={{ delay: i * 0.1 }}
-                          className="flex items-center space-x-3 bg-white/[0.03] rounded-xl px-4 py-3 border border-white/[0.06] hover:border-emerald/30 transition-all duration-300"
+                          className="flex items-center space-x-4 bg-gradient-to-r from-red-600 to-red-500 rounded-xl px-4 py-3.5 border border-red-400/30 shadow-lg shadow-red-600/20 hover:shadow-red-500/40 transition-all duration-300 transform hover:-translate-y-1 cursor-default"
                         >
-                          <span className="text-emerald text-xs font-bold">{i + 1}.</span>
-                          <MapPin className="w-4 h-4 text-emerald/60 flex-shrink-0" />
-                          <span className="text-white/80 text-sm">{dest}</span>
+                          <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center flex-shrink-0">
+                            <span className="text-white text-[11px] font-bold">{i + 1}</span>
+                          </div>
+                          <span className="text-white font-semibold text-sm tracking-wide">{dest}</span>
+                          <CheckCircle2 className="w-4 h-4 text-white/50 ml-auto flex-shrink-0" />
                         </motion.li>
                       ))}
                     </ul>
@@ -336,19 +417,19 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
                   className="flex gap-3"
                 >
                   {tour.tourType && (
-                    <div className="flex-1 bg-white/[0.04] border border-white/[0.08] rounded-xl p-4 text-center">
-                      <p className="text-white/40 text-[10px] tracking-[0.2em] uppercase mb-1">
+                    <div className="flex-1 bg-gradient-to-br from-[#003580] to-[#001a40] border border-white/10 shadow-lg shadow-[#003580]/10 rounded-2xl p-5 text-center transform hover:-translate-y-1 transition-all duration-300">
+                      <p className="text-white text-[9px] tracking-[0.25em] uppercase mb-1.5 font-bold">
                         Tour Style
                       </p>
-                      <p className="text-emerald font-semibold text-sm">{tour.tourType}</p>
+                      <p className="text-white font-bold text-sm">{tour.tourType}</p>
                     </div>
                   )}
                   {tour.tourMood && (
-                    <div className="flex-1 bg-white/[0.04] border border-white/[0.08] rounded-xl p-4 text-center">
-                      <p className="text-white/40 text-[10px] tracking-[0.2em] uppercase mb-1">
+                    <div className="flex-1 bg-gradient-to-br from-[#003580] to-[#001a40] border border-white/10 shadow-lg shadow-[#003580]/10 rounded-2xl p-5 text-center transform hover:-translate-y-1 transition-all duration-300">
+                      <p className="text-white text-[9px] tracking-[0.25em] uppercase mb-1.5 font-bold">
                         Tour Mood
                       </p>
-                      <p className="text-emerald font-semibold text-sm">{tour.tourMood}</p>
+                      <p className="text-white font-bold text-sm">{tour.tourMood}</p>
                     </div>
                   )}
                 </motion.div>
@@ -369,11 +450,11 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
             transition={{ duration: 0.6 }}
             className="text-center mb-20"
           >
-            <p className="text-emerald text-sm tracking-[0.3em] uppercase mb-4">
+            <p className="text-red-600 text-sm tracking-[0.3em] uppercase mb-4">
               Journey Through Ceylon
             </p>
-            <h2 className="font-serif text-4xl md:text-5xl font-bold text-white">
-              DETAILED <span className="text-emerald">ITINERARY</span>
+            <h2 className="font-serif text-4xl md:text-5xl font-bold text-[#003580]">
+              DETAILED <span className="text-red-600">ITINERARY</span>
             </h2>
           </motion.div>
 
@@ -389,11 +470,11 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
                 className="container mx-auto px-6 mb-12"
               >
                 <div className="flex items-center justify-center">
-                  <div className="h-px flex-1 bg-gradient-to-r from-transparent to-emerald/30" />
-                  <h3 className="font-serif text-lg md:text-xl font-bold text-white px-6 text-center">
+                  <div className="h-px flex-1 bg-gradient-to-r from-transparent to-red-600/30" />
+                  <h3 className="font-serif text-lg md:text-xl font-bold text-[#003580] px-6 text-center">
                     {part.title}
                   </h3>
-                  <div className="h-px flex-1 bg-gradient-to-l from-transparent to-emerald/30" />
+                  <div className="h-px flex-1 bg-gradient-to-l from-transparent to-red-600/30" />
                 </div>
               </motion.div>
 
@@ -410,15 +491,14 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
                     whileInView={{ opacity: 1, x: 0 }}
                     viewport={{ once: true }}
                     transition={{ duration: 0.7 }}
-                    className={`relative rounded-2xl overflow-hidden h-[400px] lg:h-[500px] lg:sticky lg:top-32 ${
+                    className={`group relative rounded-2xl overflow-hidden h-[400px] lg:h-[500px] lg:sticky lg:top-32 ${
                       partIndex % 2 === 1 ? 'lg:order-2' : ''
                     }`}
                   >
-                    <div
-                      className="absolute inset-0 bg-cover bg-center"
-                      style={{ backgroundImage: `url(${part.image})` }}
+                    <PartImageCarousel 
+                      images={Array.from(new Set([part.image, ...part.days.flatMap(d => d.images || [])].filter(Boolean)))} 
+                      setLightboxData={setLightboxData} 
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-obsidian/40 to-transparent" />
                   </motion.div>
 
                   {/* Days Column */}
@@ -434,13 +514,13 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
                         transition={{ duration: 0.5, delay: dayIndex * 0.1 }}
                         className="group"
                       >
-                        <div className="bg-white/[0.03] border border-white/[0.06] rounded-2xl p-6 hover:bg-white/[0.06] hover:border-emerald/20 transition-all duration-500">
+                        <div className="bg-[#003580] border border-white/[0.06] rounded-2xl p-6 hover:bg-[#002660] hover:border-red-500/20 transition-all duration-500">
                           {/* Day Badge + Title */}
                           <div className="flex items-start space-x-4 mb-4">
-                            <span className="bg-emerald/20 text-emerald text-[10px] font-bold tracking-widest uppercase px-3 py-1.5 rounded-lg border border-emerald/30 flex-shrink-0">
+                            <span className="bg-red-500/20 text-red-400 text-[10px] font-bold tracking-widest uppercase px-3 py-1.5 rounded-lg border border-red-500/30 flex-shrink-0">
                               {day.day}
                             </span>
-                            <h4 className="font-serif text-xl md:text-2xl font-bold text-white group-hover:text-emerald transition-colors duration-300">
+                            <h4 className="font-serif text-xl md:text-2xl font-bold text-white group-hover:text-red-400 transition-colors duration-300">
                               {day.title}
                             </h4>
                           </div>
@@ -450,7 +530,7 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
                             {day.description.split('\n\n').map((paragraph, pIndex) => (
                               <p
                                 key={pIndex}
-                                className="text-white/65 text-sm leading-relaxed mb-3 last:mb-0"
+                                className="text-white text-sm leading-relaxed mb-3 last:mb-0"
                               >
                                 {paragraph}
                               </p>
@@ -460,12 +540,41 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
                           {/* Accommodation */}
                           {day.accommodation && (
                             <div className="pl-0 md:pl-[72px] mt-4">
-                              <div className="flex items-center space-x-2 text-white/40 text-xs">
+                              <div className="flex items-center space-x-2 text-white text-xs">
                                 <Building2 className="w-3.5 h-3.5" />
-                                <span className="tracking-wider uppercase">
+                                <span className="tracking-wider uppercase font-semibold">
                                   {day.accommodation}
                                 </span>
                               </div>
+                            </div>
+                          )}
+
+                          {/* Day Images Gallery - Auto Scrolling Marquee */}
+                          {day.images && day.images.length > 0 && (
+                            <div className="pl-0 md:pl-[72px] mt-6 overflow-hidden relative pb-4 group/marquee">
+                              <motion.div 
+                                className="flex gap-3 w-max"
+                                animate={{ x: ["0%", "-50%"] }}
+                                transition={{ 
+                                  duration: Math.max(15, day.images.length * 4), 
+                                  ease: "linear", 
+                                  repeat: Infinity 
+                                }}
+                              >
+                                {[...day.images, ...day.images].map((img, imgIdx) => (
+                                  <motion.div
+                                    key={imgIdx}
+                                    whileHover={{ scale: 1.05, zIndex: 20 }}
+                                    className="group relative h-20 w-32 flex-shrink-0 rounded-lg overflow-hidden cursor-pointer shadow-md"
+                                    onClick={() => setLightboxData({ images: day.images!, currentIndex: imgIdx % day.images!.length })}
+                                  >
+                                    <div
+                                      className="absolute inset-0 bg-cover bg-center group-hover:opacity-80 transition-opacity"
+                                      style={{ backgroundImage: `url(${img})` }}
+                                    />
+                                  </motion.div>
+                                ))}
+                              </motion.div>
                             </div>
                           )}
                         </div>
@@ -490,11 +599,11 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
               transition={{ duration: 0.6 }}
               className="text-center mb-16"
             >
-              <p className="text-emerald text-sm tracking-[0.3em] uppercase mb-4">
+              <p className="text-red-600 text-sm tracking-[0.3em] uppercase mb-4">
                 Unforgettable Sights
               </p>
-              <h2 className="font-serif text-4xl md:text-5xl font-bold text-white">
-                WHAT TO SEE ON <span className="text-emerald">THIS TOUR</span>
+              <h2 className="font-serif text-4xl md:text-5xl font-bold text-[#003580]">
+                WHAT TO SEE ON <span className="text-red-600">THIS TOUR</span>
               </h2>
             </motion.div>
 
@@ -534,22 +643,22 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
             transition={{ duration: 0.6 }}
             className="max-w-2xl mx-auto"
           >
-            <div className="bg-white/[0.03] backdrop-blur-md border border-white/[0.08] rounded-3xl p-10 md:p-14 text-center relative overflow-hidden">
+            <div className="bg-[#003580] backdrop-blur-md border border-white/[0.08] rounded-3xl p-10 md:p-14 text-center relative overflow-hidden">
               {/* Decorative glow */}
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-32 bg-emerald/10 blur-[80px] rounded-full" />
+              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-32 bg-red-500/10 blur-[80px] rounded-full" />
 
-              <p className="text-emerald text-xs tracking-[0.3em] uppercase mb-3 relative z-10">
+              <p className="text-red-400 text-xs tracking-[0.3em] uppercase mb-3 relative z-10">
                 Limited Availability
               </p>
               <h2 className="font-serif text-3xl md:text-4xl font-bold text-white mb-4 relative z-10">
-                RESERVE YOUR <span className="text-emerald">EXPEDITION</span>
+                RESERVE YOUR <span className="text-red-400">EXPEDITION</span>
               </h2>
 
-              <Link href="/booking" className="relative z-10 inline-block">
+              <Link href={`/booking?tour=${tour.id}`} className="relative z-10 inline-block">
                 <motion.button
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
-                  className="bg-emerald hover:bg-emerald-light text-white px-10 py-4 rounded-full text-sm font-bold tracking-[0.2em] uppercase transition-all duration-300 flex items-center space-x-2 mx-auto"
+                  className="bg-red-600 hover:bg-red-500 text-white px-10 py-4 rounded-full text-sm font-bold tracking-[0.2em] uppercase transition-all duration-300 flex items-center space-x-2 mx-auto"
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>BOOK THIS TOUR</span>
@@ -557,13 +666,65 @@ export default function TourDetailClient({ id }: TourDetailClientProps) {
                 </motion.button>
               </Link>
 
-              <p className="text-white/30 text-xs mt-6 relative z-10">
-                *Prices start from the upcoming season. Final pricing is dependent on group size.
-              </p>
+              {tour.showPrice !== false && (
+                <p className="text-white/30 text-xs mt-6 relative z-10">
+                  *Prices start from the upcoming season. Final pricing is dependent on group size.
+                </p>
+              )}
             </div>
           </motion.div>
         </div>
       </section>
+
+      {/* ===== LIGHTBOX ===== */}
+      {lightboxData && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 cursor-pointer backdrop-blur-sm"
+          onClick={() => setLightboxData(null)}
+        >
+          <div className="relative max-w-5xl max-h-[90vh] w-full h-full flex items-center justify-center">
+            <button 
+              className="absolute top-4 right-4 text-white hover:text-emerald p-2 bg-black/50 rounded-full transition-colors z-20"
+              onClick={(e) => {
+                e.stopPropagation();
+                setLightboxData(null);
+              }}
+            >
+              <XCircle className="w-8 h-8" />
+            </button>
+
+            {lightboxData.images.length > 1 && (
+              <>
+                <button 
+                  className="absolute left-4 top-1/2 -translate-y-1/2 text-white hover:text-emerald p-3 bg-black/50 hover:bg-black/80 rounded-full transition-all z-20"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLightboxData(prev => prev ? { ...prev, currentIndex: (prev.currentIndex - 1 + prev.images.length) % prev.images.length } : null);
+                  }}
+                >
+                  <ChevronLeft className="w-8 h-8" />
+                </button>
+                <button 
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-white hover:text-emerald p-3 bg-black/50 hover:bg-black/80 rounded-full transition-all z-20"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setLightboxData(prev => prev ? { ...prev, currentIndex: (prev.currentIndex + 1) % prev.images.length } : null);
+                  }}
+                >
+                  <ChevronRight className="w-8 h-8" />
+                </button>
+              </>
+            )}
+
+            <img 
+              src={lightboxData.images[lightboxData.currentIndex]} 
+              alt="Preview" 
+              className="max-w-full max-h-full object-contain rounded-xl shadow-2xl relative z-10" 
+              onClick={(e) => e.stopPropagation()}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-Ceylon Wild Escapes - File Structure
+SPIRITUAL TRAILCeylon Wild Escapes - File Structure
 =====================================
 
 tin/

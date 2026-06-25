@@ -30,7 +30,7 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body suppressHydrationWarning className="bg-[#522367] text-white">
+      <body suppressHydrationWarning className="bg-white text-gray-900">
         {/* TourTypeProvider must be outermost so CSS vars are injected before children render */}
         <TourTypeProvider>
           <LanguageProvider>

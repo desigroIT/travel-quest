@@ -1,5 +1,7 @@
 import TourDetailClient from '@/components/TourDetailClient';
 import { tours as defaultInboundTours, outboundTours as defaultOutboundTours } from '@/lib/data';
+import { dummyInboundTours } from '@/lib/dummy_inbound_data';
+import { dummyOutboundTours } from '@/lib/dummy_outbound_data';
 
 export const dynamicParams = false;
 
@@ -8,7 +10,12 @@ interface PageProps {
 }
 
 export async function generateStaticParams() {
-  const allTours = [...defaultInboundTours, ...defaultOutboundTours];
+  const allTours = [
+    ...defaultInboundTours,
+    ...dummyInboundTours,
+    ...defaultOutboundTours,
+    ...dummyOutboundTours,
+  ];
   return allTours.map((tour) => ({
     id: tour.id,
   }));

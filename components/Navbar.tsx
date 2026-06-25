@@ -43,9 +43,9 @@ export default function Navbar() {
         initial={{ y: -80, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ duration: 0.7, ease: 'easeOut' }}
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${isScrolled
-            ? 'bg-[#3D1950]/85 backdrop-blur-xl border-b border-white/10 py-3'
-            : 'bg-transparent py-5'
+        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 bg-[#003580] ${isScrolled
+            ? 'shadow-lg py-3 border-b border-white/10'
+            : 'py-4'
           }`}
       >
         <div className="mx-auto px-6 lg:px-10 flex items-center justify-between gap-6">
@@ -55,7 +55,7 @@ export default function Navbar() {
             <motion.div
               whileHover={{ scale: 1.04 }}
               whileTap={{ scale: 0.96 }}
-              className="bg-white/15 backdrop-blur-md border border-white/15 px-4 py-2 rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.15)] flex items-center justify-center"
+              className="bg-white px-4 py-2 rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.15)] flex items-center justify-center"
             >
               <img
                 src="/images/logo/brand-logo.png"
@@ -95,7 +95,7 @@ export default function Navbar() {
                 id="navbar-book-tour"
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.97 }}
-                className="bg-white text-[#522367] text-xs font-bold tracking-widest uppercase px-5 py-2.5 rounded-full shadow-lg transition-all duration-300 hover:bg-white/90"
+                className="bg-[#FF3B30] text-white text-xs font-bold tracking-widest uppercase px-5 py-2.5 rounded-full shadow-lg shadow-[#FF3B30]/30 transition-all duration-300 hover:bg-[#e6352b]"
               >
                 {t.bookTour}
               </motion.button>
@@ -105,9 +105,9 @@ export default function Navbar() {
             <Link href="/contact">
               <motion.button
                 id="navbar-contact"
-                whileHover={{ scale: 1.05, backgroundColor: 'rgba(255,255,255,0.08)' }}
+                whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.97 }}
-                className="border border-white/40 hover:border-white/70 text-white text-xs font-bold tracking-widest uppercase px-5 py-2.5 rounded-full transition-all duration-300"
+                className="border border-[#FF3B30]/50 bg-[#FF3B30]/20 hover:border-[#FF3B30] hover:bg-[#FF3B30] text-white text-xs font-bold tracking-widest uppercase px-5 py-2.5 rounded-full transition-all duration-300"
               >
                 {t.contact}
               </motion.button>
@@ -145,7 +145,7 @@ export default function Navbar() {
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 26, stiffness: 220 }}
-              className="fixed right-0 top-0 bottom-0 w-[78%] sm:w-[50%] max-w-[320px] bg-[#3D1950]/60 backdrop-blur-xl z-50 lg:hidden border-l border-white/10 shadow-2xl flex flex-col p-6 pt-20"
+              className="fixed right-0 top-0 bottom-0 w-[78%] sm:w-[50%] max-w-[320px] bg-[#003580] z-50 lg:hidden border-l border-white/10 shadow-2xl flex flex-col p-6 pt-20"
             >
               {/* Close Button inside drawer */}
               <button
@@ -188,12 +188,12 @@ export default function Navbar() {
                   className="relative z-10 flex flex-col gap-3 pb-8"
                 >
                   <Link href="/booking" onClick={() => setIsMobileMenuOpen(false)} className="w-full">
-                    <button className="w-full bg-white text-[#522367] py-3 rounded-full text-xs font-bold tracking-widest uppercase shadow-lg transition-all hover:bg-white/90">
+                    <button className="w-full bg-[#FF3B30] text-white py-3 rounded-full text-xs font-bold tracking-widest uppercase shadow-lg shadow-[#FF3B30]/30 transition-all hover:bg-[#e6352b]">
                       {t.bookTour}
                     </button>
                   </Link>
                   <Link href="/contact" onClick={() => setIsMobileMenuOpen(false)} className="w-full">
-                    <button className="w-full border border-white/35 hover:border-white/60 text-white py-3 rounded-full text-xs font-bold tracking-widest uppercase transition-all">
+                    <button className="w-full border border-[#FF3B30]/50 bg-[#FF3B30]/20 hover:border-[#FF3B30] hover:bg-[#FF3B30] text-white py-3 rounded-full text-xs font-bold tracking-widest uppercase transition-all">
                       {t.contact}
                     </button>
                   </Link>

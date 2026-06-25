@@ -119,32 +119,34 @@ export default function GalleryPage() {
   const selectedImage = selectedImageIndex !== null ? filteredImages[selectedImageIndex] : null;
 
   return (
-    <div className="min-h-screen bg-[#3D1950] pt-32 pb-24 relative overflow-hidden">
+    <div className="min-h-screen bg-gray-50 pb-24 relative overflow-hidden">
+      {/* Navbar Background */}
+      <div className="absolute top-0 left-0 right-0 h-[100px] bg-[#003580] z-0" />
       {/* Background Decorative Blobs */}
       <div className="absolute top-1/4 left-0 w-96 h-96 bg-emerald/10 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-1/4 right-0 w-96 h-96 bg-emerald/5 rounded-full blur-[120px] pointer-events-none" />
 
       {/* Hero Section */}
-      <div className="container mx-auto px-6 mb-16 relative z-10">
+      <div className="container mx-auto px-6 mb-16 relative z-10 pt-36">
         <motion.div
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8, ease: 'easeOut' }}
           className="text-center max-w-3xl mx-auto"
         >
-          <p className="text-emerald text-xs md:text-sm tracking-[0.3em] uppercase mb-4 font-semibold">
+          <p className="text-[#003580] text-xs md:text-sm tracking-[0.3em] uppercase mb-4 font-bold">
             CAPTURED MOMENTS
           </p>
-          <h1 className="font-serif text-5xl md:text-7xl font-bold text-white mb-6 leading-tight">
-            THE WILDLIFE <span className="text-emerald font-serif">GALLERY</span>
+          <h1 className="font-serif text-5xl md:text-7xl font-bold text-[#FF3B30] mb-6 leading-tight">
+            THE WILDLIFE <span className="text-[#003580] font-serif">GALLERY</span>
           </h1>
-          <p className="text-white/60 text-sm md:text-base leading-relaxed">
+          <p className="text-[#003580]/80 text-sm md:text-base leading-relaxed font-medium">
             Explore our collection of award-winning shots captured by our guests and professional guides. Witness Ceylon's untamed beauty in high resolution.
           </p>
         </motion.div>
 
         {/* Categories Horizontal Bar */}
-        <motion.div 
+        <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8, delay: 0.2 }}
@@ -159,11 +161,10 @@ export default function GalleryPage() {
                 setFilter(category);
                 setSelectedImageIndex(null);
               }}
-              className={`whitespace-nowrap px-6 py-3 rounded-full text-xs md:text-sm font-bold tracking-wider transition-all duration-300 cursor-pointer ${
-                filter === category
-                  ? 'bg-emerald text-white shadow-lg shadow-emerald/30 border border-emerald/20'
-                  : 'bg-white/5 text-white/70 hover:bg-white/10 hover:text-white border border-white/10'
-              }`}
+              className={`whitespace-nowrap px-6 py-3 rounded-full text-xs md:text-sm font-bold tracking-wider transition-all duration-300 cursor-pointer ${filter === category
+                  ? 'bg-[#FF3B30] text-white shadow-lg shadow-[#FF3B30]/30 border border-transparent'
+                  : 'bg-[#003580]/5 text-[#003580]/70 hover:bg-[#003580]/10 hover:text-[#003580] border border-[#003580]/10'
+                }`}
             >
               {category}
             </motion.button>
@@ -175,17 +176,17 @@ export default function GalleryPage() {
       <div className="container mx-auto px-6 relative z-10">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20 gap-4">
-            <div className="w-10 h-10 border-4 border-emerald/20 border-t-emerald rounded-full animate-spin" />
-            <p className="text-white/60 text-sm">Loading memories...</p>
+            <div className="w-10 h-10 border-4 border-[#003580]/20 border-t-[#003580] rounded-full animate-spin" />
+            <p className="text-[#003580]/80 text-sm font-medium">Loading memories...</p>
           </div>
         ) : filteredImages.length === 0 ? (
-          <div className="text-center py-20 bg-white/5 border border-white/10 rounded-[2rem] max-w-lg mx-auto">
-            <Camera className="w-8 h-8 text-white/30 mx-auto mb-3" />
-            <p className="text-white/60 font-bold text-sm">No images in this category</p>
-            <p className="text-white/40 text-xs mt-1">Please select another category or check back later.</p>
+          <div className="text-center py-20 bg-[#003580]/5 border border-[#003580]/10 rounded-[2rem] max-w-lg mx-auto">
+            <Camera className="w-8 h-8 text-[#003580]/30 mx-auto mb-3" />
+            <p className="text-[#003580] font-bold text-sm">No images in this category</p>
+            <p className="text-[#003580]/60 text-xs mt-1">Please select another category or check back later.</p>
           </div>
         ) : (
-          <motion.div 
+          <motion.div
             layout
             className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"
           >
@@ -199,7 +200,7 @@ export default function GalleryPage() {
                   exit={{ opacity: 0, scale: 0.9 }}
                   transition={{ duration: 0.5, ease: 'easeInOut' }}
                   onClick={() => setSelectedImageIndex(index)}
-                  className="relative aspect-[4/3] rounded-[2rem] overflow-hidden cursor-pointer group border border-white/10 bg-white/5 shadow-xl hover:shadow-emerald/5 hover:border-white/20 transition-all"
+                  className="relative aspect-[4/3] rounded-[2rem] overflow-hidden cursor-pointer group border-transparent bg-white shadow-lg shadow-xl hover:shadow-emerald/5 hover:border-white/20 transition-all"
                 >
                   {/* Image Element */}
                   <img
@@ -210,10 +211,10 @@ export default function GalleryPage() {
                   />
                   {/* Subtle Gradient Shadow */}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-60 group-hover:opacity-90 transition-opacity duration-300" />
-                  
+
                   {/* Text Overlay */}
                   <div className="absolute inset-0 flex flex-col justify-end p-6 md:p-8 text-left translate-y-2 group-hover:translate-y-0 transition-transform duration-300">
-                    <div className="flex items-center gap-2 text-emerald text-[10px] md:text-xs tracking-widest uppercase mb-2 font-bold">
+                    <div className="flex items-center gap-2 text-[#FF3B30] text-[10px] md:text-xs tracking-widest uppercase mb-2 font-bold">
                       <MapPin className="w-3.5 h-3.5" />
                       {image.location}
                     </div>

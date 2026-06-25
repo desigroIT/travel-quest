@@ -59,7 +59,7 @@ export default function Hero() {
   const { language } = useLanguage();
   const t = translations[language].hero;
   // ── Read tourType from global context (shared with ToursSection)
-  const { tourType, setTourType, theme } = useTourType();
+  const { tourType, setTourType, theme, defaultTourType } = useTourType();
 
   // Parallax
   const { scrollY } = useScroll();
@@ -212,7 +212,7 @@ export default function Hero() {
   const tagline     = tourType === 'inbound' ? t.inboundTagline     : t.outboundTagline;
 
   return (
-    <section className="relative h-screen w-full overflow-hidden bg-[#522367]">
+    <section className="relative h-screen w-full overflow-hidden bg-[#0b57d0]">
 
       {/* ── Background Slider ─────────────────────────────────────────────── */}
       <motion.div style={{ y: parallaxY }} className="absolute inset-0 w-full h-[120%] -top-[10%]">
@@ -240,17 +240,16 @@ export default function Hero() {
           </div>
         ))}
 
-        {/* Overlays — reduced opacity so the hero image breathes */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#522367]/70 via-[#522367]/20 to-transparent z-10" />
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[#522367]/80 z-10" />
+        {/* White Gradient Overlay on the left for text readability */}
+        <div className="absolute inset-y-0 left-0 w-full md:w-3/5 bg-gradient-to-r from-white/95 via-white/70 to-transparent z-10" />
       </motion.div>
 
       {/* ── Content ───────────────────────────────────────────────────────── */}
       <motion.div
         style={{ opacity: fadeOpacity }}
-        className="relative z-20 h-full w-full flex flex-col justify-end pb-28 md:pb-0 md:justify-center px-6 md:px-16 lg:px-24 xl:px-32 2xl:px-40 max-w-[1650px] mx-auto"
+        className="absolute inset-0 z-20 flex flex-col px-6 md:px-12 lg:px-16 xl:px-20 max-w-full mx-auto pb-24 md:pb-0 pointer-events-none"
       >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-16 items-center w-full">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-16 items-center w-full mt-auto md:my-auto pointer-events-auto">
           {/* Left Column: Text & CTAs */}
           <div className="lg:col-span-7 flex flex-col items-start text-left w-full">
             {/* Inbound / Outbound Toggle */}
@@ -258,9 +257,9 @@ export default function Hero() {
               initial={{ opacity: 0, y: -20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.1 }}
-              className="flex items-center gap-1 mb-6 bg-black/30 backdrop-blur-sm border border-white/15 rounded-full p-1"
+              className="flex items-center gap-1 mb-6 bg-white/40 backdrop-blur-sm border border-[#0b57d0]/20 rounded-full p-1 shadow-sm"
             >
-              {(['inbound', 'outbound'] as const).map((type) => (
+              {(defaultTourType === 'outbound' ? (['outbound', 'inbound'] as const) : (['inbound', 'outbound'] as const)).map((type) => (
                 <button
                   key={type}
                   id={`hero-toggle-${type}`}
@@ -268,14 +267,14 @@ export default function Hero() {
                   className={`relative px-5 py-2 rounded-full text-xs font-bold tracking-widest uppercase transition-all duration-400 ${
                     tourType === type
                       ? 'text-white'
-                      : 'text-white/50 hover:text-white/80'
+                      : 'text-[#FF3B30]/70 hover:text-[#FF3B30]'
                   }`}
                 >
                   {tourType === type && (
                     <motion.span
                       layoutId="heroTabBg"
                       className="absolute inset-0 rounded-full"
-                      style={{ backgroundColor: '#522367', border: '1px solid rgba(255,255,255,0.3)' }}
+                      style={{ backgroundColor: '#FF3B30', border: '1px solid rgba(255,255,255,0.3)' }}
                       transition={{ type: 'spring', stiffness: 380, damping: 32 }}
                     />
                   )}
@@ -294,7 +293,7 @@ export default function Hero() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}
                 transition={{ duration: 0.5 }}
-                className="text-xs md:text-sm tracking-[0.3em] uppercase mb-4 font-semibold text-white/80"
+                className="text-xs md:text-sm tracking-[0.3em] uppercase mb-4 font-bold text-[#0b57d0]/80"
               >
                 {tagline}
               </motion.p>
@@ -309,8 +308,8 @@ export default function Hero() {
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: 30 }}
                   transition={{ duration: 0.6 }}
-                  className="font-sans text-5xl md:text-8xl lg:text-[90px] xl:text-[100px] font-bold text-transparent relative z-10 leading-none"
-                  style={{ WebkitTextStroke: '2px white' }}
+                  className="font-sans text-5xl md:text-8xl lg:text-[90px] xl:text-[100px] font-bold text-transparent relative z-10 leading-none drop-shadow-sm"
+                  style={{ WebkitTextStroke: '2px #0b57d0' }}
                 >
                   {title}
                 </motion.h1>
@@ -325,7 +324,7 @@ export default function Hero() {
                   transition={{ duration: 0.6, delay: 0.1 }}
                   className="font-sans text-4xl md:text-6xl lg:text-[50px] xl:text-[60px] font-bold mt-2"
                 >
-                  <span className="text-white" style={{ opacity: 0.95 }}>{subtitle}</span>
+                  <span className="text-[#FF3B30]" style={{ opacity: 0.95 }}>{subtitle}</span>
                 </motion.h2>
               </AnimatePresence>
             </div>
@@ -338,10 +337,10 @@ export default function Hero() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -20 }}
                 transition={{ duration: 0.5, delay: 0.15 }}
-                className="border-l-2 pl-6 mb-10 max-w-xl"
-                style={{ borderColor: 'rgba(255,255,255,0.35)' }}
+                className="border-l-4 pl-6 mb-10 max-w-xl"
+                style={{ borderColor: 'rgba(11, 87, 208, 0.4)' }}
               >
-                <p className="text-white/80 text-sm md:text-base leading-relaxed">
+                <p className="text-[#0b57d0]/90 text-sm md:text-base leading-relaxed font-medium">
                   {description}
                 </p>
               </motion.div>
@@ -359,7 +358,7 @@ export default function Hero() {
                   id="hero-cta-tours"
                   whileHover={{ scale: 1.03 }}
                   whileTap={{ scale: 0.98 }}
-                  className="bg-white text-[#522367] px-8 py-3 md:px-10 md:py-4 text-xs md:text-sm font-bold tracking-widest transition-all duration-300 hover:bg-white/90"
+                  className="bg-[#FF3B30] text-white px-8 py-3 md:px-10 md:py-4 text-xs md:text-sm font-bold tracking-widest transition-all duration-300 hover:bg-[#e6352b] shadow-md shadow-[#FF3B30]/30"
                 >
                   {t.tours}
                 </motion.button>
@@ -370,7 +369,7 @@ export default function Hero() {
                   id="hero-cta-gallery"
                   whileHover={{ scale: 1.03 }}
                   whileTap={{ scale: 0.98 }}
-                  className="bg-transparent border border-white/30 hover:border-white/60 text-white px-8 py-3 md:px-10 md:py-4 text-xs md:text-sm font-bold tracking-widest transition-all duration-300"
+                  className="bg-white/50 backdrop-blur-sm border-2 border-[#FF3B30]/40 hover:border-[#FF3B30] hover:bg-[#FF3B30] hover:text-white text-[#FF3B30] px-8 py-3 md:px-10 md:py-4 text-xs md:text-sm font-bold tracking-widest transition-all duration-300"
                 >
                   {t.viewGallery}
                 </motion.button>
@@ -415,7 +414,7 @@ export default function Hero() {
                                 {pkg.category}
                               </span>
                             </div>
-                            <div className="absolute bottom-3 right-3 bg-[#522367]/80 backdrop-blur-sm border border-white/10 px-3 py-1 rounded-full">
+                            <div className="absolute bottom-3 right-3 bg-[#FF3B30]/80 backdrop-blur-sm border border-white/10 px-3 py-1 rounded-full">
                               <span className="text-[9px] font-extrabold text-white uppercase tracking-wider">
                                 {pkg.duration}
                               </span>
@@ -435,11 +434,15 @@ export default function Hero() {
                           {/* Price and CTA */}
                           <div className="flex items-center justify-between pt-3 border-t border-white/15">
                             <div>
-                              <span className="text-[8px] uppercase tracking-widest text-white/40 block">From</span>
-                              <span className="text-white font-extrabold text-base">${pkg.price}</span>
+                              {pkg.showPrice !== false && (
+                                <>
+                                  <span className="text-[8px] uppercase tracking-widest text-white/40 block">From</span>
+                                  <span className="text-white font-extrabold text-base">{tourType === 'outbound' ? 'LKR ' : '$'}{pkg.price}</span>
+                                </>
+                              )}
                             </div>
                             <Link href={`/tours/${pkg.id}`}>
-                              <button className="flex items-center gap-2 bg-white text-[#522367] hover:bg-emerald hover:text-white transition-all duration-300 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider">
+                              <button className="flex items-center gap-2 bg-[#FF3B30] text-white hover:bg-[#e6352b] transition-all duration-300 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider">
                                 <span>Explore</span>
                                 <ArrowRight className="w-3 h-3" />
                               </button>

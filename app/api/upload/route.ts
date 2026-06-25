@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
 import { v2 as cloudinary } from 'cloudinary';
 
-// Cloudinary configures itself automatically if CLOUDINARY_URL is present in the environment
-cloudinary.config();
+// Configure Cloudinary using explicit environment variables
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET
+});
 
 export async function POST(req: Request) {
   try {
@@ -20,6 +24,7 @@ export async function POST(req: Request) {
       const uploadStream = cloudinary.uploader.upload_stream(
         {
           folder: 'travel-quest-hero',
+          upload_preset: 'ml_default_one'
         },
         (error, uploadResult) => {
           if (error) {

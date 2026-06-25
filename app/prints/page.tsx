@@ -47,7 +47,7 @@ export default function PrintsPage() {
           <p className="text-emerald text-sm tracking-[0.3em] uppercase mb-4">
             FINE ART COLLECTION
           </p>
-          <h1 className="font-serif text-5xl md:text-7xl font-bold text-white mb-6">
+          <h1 className="font-serif text-5xl md:text-7xl font-bold text-[#FF3B30] mb-6">
             LIMITED EDITION <span className="text-emerald">PRINTS</span>
           </h1>
           <p className="text-white/70 text-lg max-w-3xl mx-auto">

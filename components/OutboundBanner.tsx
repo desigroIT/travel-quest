@@ -3,8 +3,8 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
-import { 
-  Waves, Fish, MapPin, Building, ArrowRight, 
+import {
+  Waves, Fish, MapPin, Building, ArrowRight,
   Sun, Compass, ShoppingBag, Utensils, Trees,
   ChevronLeft, ChevronRight
 } from 'lucide-react';
@@ -163,15 +163,15 @@ export default function OutboundBanner() {
   return (
     <section className="relative w-full py-20 overflow-hidden">
       {/* The full-width sea green/turquoise band in the background */}
-      <div 
-        className="absolute inset-y-12 inset-x-0 bg-gradient-to-r from-teal-500/80 via-teal-400/70 to-[#522367]/30 z-0 bg-cover bg-center bg-no-repeat transition-all duration-1000" 
+      <div
+        className="absolute inset-y-12 inset-x-0 bg-gradient-to-r from-teal-500/80 via-teal-400/70 to-[#0b57d0]/30 z-0 bg-cover bg-center bg-no-repeat transition-all duration-1000"
         style={activeDest.mainbgImage ? { backgroundImage: `url("${activeDest.mainbgImage}")` } : undefined}
       />
-      
+
       <div className="container mx-auto px-6 relative z-10 flex flex-col lg:flex-row items-center gap-12 lg:gap-0">
-        
+
         {/* Left Side: Dark Content Box */}
-        <div className="w-full lg:w-[55%] bg-[#522367] rounded-[2rem] p-6 md:p-12 shadow-2xl relative z-20 border border-white/10 overflow-hidden min-h-[450px] md:min-h-[500px] flex flex-col justify-between">
+        <div className="w-full lg:w-[55%] bg-[#003580] rounded-[2rem] p-6 md:p-12 shadow-2xl relative z-20 border border-white/10 overflow-hidden min-h-[450px] md:min-h-[500px] flex flex-col justify-between">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeDest.id}
@@ -183,21 +183,21 @@ export default function OutboundBanner() {
               <p className="text-white/60 text-xs tracking-[0.2em] uppercase mb-3 font-semibold">
                 EXPLORE
               </p>
-              <h2 className="font-serif text-4xl md:text-6xl font-bold text-white mb-6">
+              <h2 className="font-serif text-4xl md:text-6xl font-bold text-[#FF3B30] mb-6">
                 {activeDest.title}
               </h2>
-              
+
               <p className="text-white/80 text-sm md:text-base leading-relaxed mb-6 md:mb-10 h-auto md:h-[80px]">
                 {activeDest.description}
               </p>
-              
+
               {/* Features Grid */}
               <div className="grid grid-cols-2 gap-3 md:gap-6 mb-8 md:mb-12">
                 {activeDest.features.map((feature: any, idx: number) => {
                   const isString = typeof feature === 'string';
                   const label = isString ? feature : feature.label;
                   const IconComp = isString ? getIconComponent(feature) : feature.icon;
-                  
+
                   return (
                     <div key={idx} className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-lg bg-white/10 flex items-center justify-center border border-white/10 shrink-0">
@@ -208,13 +208,13 @@ export default function OutboundBanner() {
                   );
                 })}
               </div>
-              
+
               {/* Button */}
               <Link href="/tours?type=outbound">
-                <motion.button 
+                <motion.button
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
-                  className="group relative inline-flex items-center gap-3 bg-[#3D1950] hover:bg-[#2e1040] text-white px-8 py-4 rounded-full text-sm font-bold tracking-wide transition-all border border-white/40 hover:border-white/70 shadow-[0_0_20px_rgba(61,25,80,0.5)]"
+                  className="group relative inline-flex items-center gap-3 bg-[#FF3B30] hover:bg-[#e6352b] text-white px-8 py-4 rounded-full text-sm font-bold tracking-wide transition-all border border-white/40 hover:border-white/70 shadow-[0_0_20px_rgba(255,59,48,0.3)]"
                 >
                   {activeDest.buttonText}
                   <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -225,13 +225,13 @@ export default function OutboundBanner() {
 
           {/* Carousel Controls */}
           <div className="flex gap-3 mt-8 md:mt-0 md:absolute md:bottom-8 md:right-8 z-30">
-            <button 
+            <button
               onClick={handlePrev}
               className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 flex items-center justify-center text-white transition-colors"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
-            <button 
+            <button
               onClick={handleNext}
               className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 flex items-center justify-center text-white transition-colors"
             >
@@ -252,19 +252,19 @@ export default function OutboundBanner() {
               className="absolute inset-0"
             >
               {/* Top Blob Image */}
-              <div 
+              <div
                 className="absolute top-0 right-0 md:right-10 w-[240px] md:w-[350px] h-[240px] md:h-[350px] bg-cover bg-center shadow-2xl z-20 transition-all duration-1000"
-                style={{ 
+                style={{
                   backgroundImage: `url("${activeDest.images[0]}")`,
                   borderRadius: '60% 40% 30% 70% / 60% 30% 70% 40%',
                   boxShadow: '0 20px 40px rgba(0,0,0,0.3)'
                 }}
               />
-              
+
               {/* Bottom Blob Image */}
-              <div 
+              <div
                 className="absolute bottom-10 left-0 md:left-10 w-[180px] md:w-[280px] h-[180px] md:h-[280px] bg-cover bg-center shadow-2xl z-10 transition-all duration-1000"
-                style={{ 
+                style={{
                   backgroundImage: `url("${activeDest.images[1]}")`,
                   borderRadius: '40% 60% 70% 30% / 40% 50% 60% 50%',
                   boxShadow: '0 20px 40px rgba(0,0,0,0.3)'
@@ -272,19 +272,19 @@ export default function OutboundBanner() {
               />
             </motion.div>
           </AnimatePresence>
-          
+
           {/* Floating Badge */}
           <AnimatePresence mode="wait">
-            <motion.div 
+            <motion.div
               key={activeDest.id + '-badge'}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: [0, -10, 0] }}
               exit={{ opacity: 0, y: -20 }}
-              transition={{ 
+              transition={{
                 opacity: { duration: 0.3 },
                 y: { duration: 4, repeat: Infinity, ease: "easeInOut" }
               }}
-              className="absolute top-1/2 left-1/2 md:left-1/4 -translate-y-1/2 -translate-x-1/2 bg-[#522367] border border-[#3D1950] rounded-xl p-6 shadow-xl z-30 text-center min-w-[140px]"
+              className="absolute top-1/2 left-1/2 md:left-1/4 -translate-y-1/2 -translate-x-1/2 bg-[#003580] border border-[#002b66] rounded-xl p-6 shadow-xl z-30 text-center min-w-[140px]"
             >
               <div className="text-4xl font-bold text-white mb-1">{activeDest.badgeValue}</div>
               <div className="text-white/80 text-xs uppercase tracking-widest font-semibold">{activeDest.badgeLabel}</div>

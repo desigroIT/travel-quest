@@ -44,7 +44,7 @@ export default function ScrollToTop() {
           whileTap={{ scale: 0.9 }}
           transition={{ duration: 0.3 }}
           onClick={scrollToTop}
-          className="fixed bottom-28 right-8 md:bottom-24 md:right-8 z-50 flex items-center justify-center w-12 h-12 bg-white/10 hover:bg-white/20 text-white rounded-full border border-white/20 shadow-[0_8px_32px_rgba(0,0,0,0.3)] backdrop-blur-md transition-colors duration-300"
+          className="fixed bottom-28 right-8 md:bottom-24 md:right-8 z-50 flex items-center justify-center w-12 h-12 bg-[#003580] hover:bg-[#002860] text-white rounded-full border border-[#003580]/50 shadow-lg shadow-[#003580]/30 transition-colors duration-300"
           aria-label="Scroll to top"
         >
           <ChevronUp className="w-5 h-5" />

@@ -12,14 +12,14 @@ const config: Config = {
         background: "var(--background)",
         foreground: "var(--foreground)",
         obsidian: {
-          DEFAULT: '#522367',
-          light: '#6A2E82',
-          dark: '#3D1950',
+          DEFAULT: '#0b57d0',
+          light: '#256feb',
+          dark: '#083f9e',
         },
         emerald: {
           DEFAULT: 'var(--accent)',
-          light:   'var(--accent-light)',
-          dark:    'var(--accent-dark)',
+          light: 'var(--accent-light)',
+          dark: 'var(--accent-dark)',
         },
       },
       fontFamily: {

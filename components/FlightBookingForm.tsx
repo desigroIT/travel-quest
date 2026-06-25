@@ -73,7 +73,7 @@ export default function FlightBookingForm() {
 
   return (
     <motion.div 
-      className="w-full max-w-3xl mx-auto bg-white/10 backdrop-blur-xl border border-white/20 rounded-3xl p-6 md:p-10 shadow-[0_20px_50px_rgba(0,0,0,0.3)] relative overflow-hidden"
+      className="w-full max-w-3xl mx-auto bg-[#003580] backdrop-blur-xl border border-[#002b66] rounded-3xl p-6 md:p-10 shadow-2xl relative overflow-hidden"
       layout
     >
       <AnimatePresence mode="wait">
@@ -98,7 +98,7 @@ export default function FlightBookingForm() {
                 onClick={() => setTripType('round-trip')}
                 className={`px-5 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all duration-300 ${
                   tripType === 'round-trip' 
-                    ? 'bg-white text-[#522367] shadow-md' 
+                    ? 'bg-white text-[#0b57d0] shadow-md' 
                     : 'text-white/60 hover:text-white'
                 }`}
               >
@@ -109,7 +109,7 @@ export default function FlightBookingForm() {
                 onClick={() => setTripType('one-way')}
                 className={`px-5 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all duration-300 ${
                   tripType === 'one-way' 
-                    ? 'bg-white text-[#522367] shadow-md' 
+                    ? 'bg-white text-[#0b57d0] shadow-md' 
                     : 'text-white/60 hover:text-white'
                 }`}
               >
@@ -199,11 +199,11 @@ export default function FlightBookingForm() {
                     onChange={handleChange}
                     className="w-full bg-black/30 border border-white/15 rounded-xl py-3 pl-12 pr-4 text-sm text-white focus:outline-none focus:border-[#E2B755] transition-colors appearance-none"
                   >
-                    <option value="1" className="bg-[#3D1950]">1 Passenger</option>
-                    <option value="2" className="bg-[#3D1950]">2 Passengers</option>
-                    <option value="3" className="bg-[#3D1950]">3 Passengers</option>
-                    <option value="4" className="bg-[#3D1950]">4 Passengers</option>
-                    <option value="5+" className="bg-[#3D1950]">5+ Passengers</option>
+                    <option value="1" className="bg-[#083f9e]">1 Passenger</option>
+                    <option value="2" className="bg-[#083f9e]">2 Passengers</option>
+                    <option value="3" className="bg-[#083f9e]">3 Passengers</option>
+                    <option value="4" className="bg-[#083f9e]">4 Passengers</option>
+                    <option value="5+" className="bg-[#083f9e]">5+ Passengers</option>
                   </select>
                 </div>
               </div>
@@ -218,10 +218,10 @@ export default function FlightBookingForm() {
                     onChange={handleChange}
                     className="w-full bg-black/30 border border-white/15 rounded-xl py-3 pl-12 pr-4 text-sm text-white focus:outline-none focus:border-[#E2B755] transition-colors appearance-none"
                   >
-                    <option value="economy" className="bg-[#3D1950]">Economy Class</option>
-                    <option value="premium-economy" className="bg-[#3D1950]">Premium Economy</option>
-                    <option value="business" className="bg-[#3D1950]">Business Class</option>
-                    <option value="first" className="bg-[#3D1950]">First Class</option>
+                    <option value="economy" className="bg-[#083f9e]">Economy Class</option>
+                    <option value="premium-economy" className="bg-[#083f9e]">Premium Economy</option>
+                    <option value="business" className="bg-[#083f9e]">Business Class</option>
+                    <option value="first" className="bg-[#083f9e]">First Class</option>
                   </select>
                 </div>
               </div>
@@ -318,7 +318,7 @@ export default function FlightBookingForm() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-white text-[#522367] hover:bg-[#E2B755] hover:text-white disabled:opacity-50 py-4 rounded-xl text-xs font-extrabold uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 shadow-lg"
+              className="w-full bg-[#FF3B30] hover:bg-[#e6352b] text-white disabled:opacity-50 py-4 rounded-xl text-xs font-extrabold uppercase tracking-widest transition-all duration-300 flex items-center justify-center gap-2 shadow-[0_10px_20px_rgba(255,59,48,0.3)]"
             >
               <span>{loading ? 'Processing...' : 'Submit Flight Request'}</span>
               <Send className="w-3.5 h-3.5" />

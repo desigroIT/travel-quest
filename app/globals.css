@@ -3,23 +3,26 @@
 
 
 :root {
-  --background:     #522367;
-  --foreground:     #FFFFFF;
+  --background: #ffffff;
+  --foreground: #111827;
 
   /* ── Accent colour system (injected by TourTypeContext) ── */
   /* Defaults = inbound (green). Context overrides on mount.  */
-  --accent:         #4A9B7F;
-  --accent-light:   #5FB896;
-  --accent-dark:    #3A7A63;
-  --accent-glow:    rgba(74,155,127,0.22);
-  --accent-subtle:  rgba(74,155,127,0.10);
-  --accent-hue:     155;
-  --bg-tint:        #3D1950;
+  --accent: #4A9B7F;
+  --accent-light: #5FB896;
+  --accent-dark: #3A7A63;
+  --accent-glow: rgba(74, 155, 127, 0.22);
+  --accent-subtle: rgba(74, 155, 127, 0.10);
+  --accent-hue: 155;
+  --bg-tint: #f3f4f6;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-obsidian: #0b57d0;
+  --color-obsidian-light: #256feb;
+  --color-obsidian-dark: #083f9e;
   --font-sans: 'Inter', system-ui, sans-serif;
   --font-serif: 'Playfair Display', Georgia, serif;
 }
@@ -49,16 +52,16 @@ h6 {
 }
 
 ::-webkit-scrollbar-track {
-  background: #3D1950;
+  background: #f1f1f1;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--accent);
+  background: #c1c1c1;
   border-radius: 5px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--accent-light);
+  background: #a8a8a8;
 }
 
 /* Utility classes */
@@ -76,6 +79,7 @@ h6 {
   0% {
     transform: translateX(0);
   }
+
   100% {
     transform: translateX(-50%);
   }

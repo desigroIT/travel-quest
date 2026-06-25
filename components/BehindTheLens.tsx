@@ -28,22 +28,22 @@ interface AboutMeSettings {
 }
 
 const defaultAboutMeSettings: AboutMeSettings = {
-  header: 'BEHIND THE LENSE',
-  name: 'Nethmal Peiris',
-  profileImage: 'https://images.unsplash.com/photo-1552960394-c81add8de6b8?q=80&w=800',
-  description: '"Since 2019, my lens has been searching for the soul of Sri Lanka. To guide a tour is not just to show animals, but to translate the language of the jungle to those who walk with me."',
-  subDescription: 'After dedicating several years to wildlife photography in 2024, I founded Ceylon Wild Escapes to share the magical experience of nature with enthusiasts. We prioritize ethical tracking and getting you the perfect spot for that award-winning shot.',
+  header: 'ABOUT TRAVEL QUEST',
+  name: 'Travel Quest Pvt Ltd',
+  profileImage: 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?q=80&w=800',
+  description: '"Founded in 2014, Travel Quest Pvt Ltd has grown into a trusted name in Sri Lanka’s travel and tourism industry. We specialize in both inbound and outbound journeys, creating seamless and memorable experiences for every traveler."',
+  subDescription: 'Our foundation rests on trust, reliability, and customer care — values that guide every interaction and ensure our clients feel supported from the first inquiry to the final destination. With over a decade of expertise, we are passionate about showcasing the beauty of Sri Lanka to international visitors while curating enriching adventures abroad for local travelers.',
   instagram: 'https://instagram.com',
-  facebook: 'https://facebook.com',
+  facebook: 'https://www.facebook.com/share/1GbgZVfEww/',
   tiktok: 'https://tiktok.com',
-  yearsOfExp: 6,
-  expeditions: 10,
+  yearsOfExp: 12,
+  expeditions: 250,
   logo1Url: '',
-  logo1Title: 'Nikon Pro',
+  logo1Title: 'Trustworthy',
   logo2Url: '',
-  logo2Title: 'WNPS SL',
+  logo2Title: 'Reliability',
   logo3Url: '',
-  logo3Title: 'SLTDA Certified',
+  logo3Title: 'Licensed SLTDA',
 };
 
 export default function BehindTheLens() {
@@ -95,8 +95,8 @@ export default function BehindTheLens() {
           transition={{ duration: 0.6 }}
           className="text-center mb-16"
         >
-          <p className="text-emerald text-sm tracking-[0.3em] uppercase mb-4 font-semibold">THE VISIONARY</p>
-          <h2 className="font-serif text-5xl md:text-6xl font-bold text-white">{profile.header || 'BEHIND THE LENSE'}</h2>
+          <p className="text-emerald text-sm tracking-[0.3em] uppercase mb-4 font-semibold">WHO WE ARE</p>
+          <h2 className="font-serif text-5xl md:text-6xl font-bold text-[#FF3B30]">{profile.header || 'ABOUT TRAVEL QUEST'}</h2>
         </motion.div>
 
         {/* Bento Grid Layout */}
@@ -112,7 +112,7 @@ export default function BehindTheLens() {
             <div
               className="absolute inset-0 bg-cover bg-center transform group-hover:scale-105 transition-transform duration-700"
               style={{
-                backgroundImage: `url(${profile.profileImage || 'https://images.unsplash.com/photo-1552960394-c81add8de6b8?q=80&w=800'})`,
+                backgroundImage: `url(${profile.profileImage || 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?q=80&w=800'})`,
               }}
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
@@ -124,11 +124,11 @@ export default function BehindTheLens() {
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6, delay: 0.2 }}
-            className="md:col-span-7 bg-white/5 backdrop-blur-sm border border-white/10 rounded-3xl p-8 hover:bg-white/10 transition-all duration-300"
+            className="md:col-span-7 bg-[#003580] shadow-xl rounded-3xl p-8 hover:shadow-2xl transition-all duration-300"
           >
             <h3 className="font-serif text-3xl font-bold text-white mb-4">{profile.name}</h3>
-            <p className="text-emerald text-sm tracking-widest uppercase mb-4 font-semibold">
-              — PERILS THE FIELD
+            <p className="text-white text-sm tracking-widest uppercase mb-4 font-semibold">
+              — ESTD. 2014
             </p>
             <p className="text-white/70 text-base leading-relaxed mb-6">
               {profile.description}
@@ -146,7 +146,7 @@ export default function BehindTheLens() {
                     href={profile.instagram}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-10 h-10 bg-emerald/20 border border-emerald/30 rounded-full flex items-center justify-center text-emerald hover:bg-emerald hover:text-white transition-all"
+                    className="w-10 h-10 bg-[#FF3B30] border border-[#FF3B30] rounded-full flex items-center justify-center text-white hover:bg-white hover:text-[#FF3B30] transition-all"
                   >
                     <FaInstagram className="w-5 h-5" />
                   </a>
@@ -156,7 +156,7 @@ export default function BehindTheLens() {
                     href={profile.facebook}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-10 h-10 bg-emerald/20 border border-emerald/30 rounded-full flex items-center justify-center text-emerald hover:bg-emerald hover:text-white transition-all"
+                    className="w-10 h-10 bg-[#FF3B30] border border-[#FF3B30] rounded-full flex items-center justify-center text-white hover:bg-white hover:text-[#FF3B30] transition-all"
                   >
                     <FaFacebook className="w-5 h-5" />
                   </a>
@@ -166,7 +166,7 @@ export default function BehindTheLens() {
                     href={profile.tiktok}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-10 h-10 bg-emerald/20 border border-emerald/30 rounded-full flex items-center justify-center text-emerald hover:bg-emerald hover:text-white transition-all"
+                    className="w-10 h-10 bg-[#FF3B30] border border-[#FF3B30] rounded-full flex items-center justify-center text-white hover:bg-white hover:text-[#FF3B30] transition-all"
                   >
                     <FaTiktok className="w-5 h-5" />
                   </a>
@@ -174,43 +174,43 @@ export default function BehindTheLens() {
               </div>
 
               {/* Affiliation / Partner Logos */}
-              <div className="flex flex-wrap gap-3">
-                {/* Nikon Pro Badge */}
-                <div className="flex items-center space-x-2 bg-white/5 border border-white/10 px-3.5 py-2 rounded-full hover:border-emerald/40 transition-all duration-300 group/badge cursor-default">
+              <div className="flex flex-row gap-2 w-full mt-4">
+                {/* Badge 1 */}
+                <div className="flex-1 flex flex-col md:flex-row items-center justify-center space-y-1 md:space-y-0 md:space-x-2 bg-[#FF3B30] border border-[#FF3B30] px-1 md:px-3.5 py-2 rounded-xl md:rounded-full hover:bg-white group/badge cursor-default transition-all duration-300 text-center">
                   {profile.logo1Url ? (
-                    <img src={profile.logo1Url} alt={profile.logo1Title || "Nikon Pro"} className="w-4 h-4 object-contain filter brightness-95 group-hover/badge:scale-110 transition-transform" />
+                    <img src={profile.logo1Url} alt={profile.logo1Title || "Trustworthy"} className="w-4 h-4 md:w-5 md:h-5 object-contain filter brightness-95 group-hover/badge:scale-110 transition-transform" />
                   ) : (
-                    <svg className="w-4 h-4 text-emerald group-hover/badge:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <svg className="w-4 h-4 text-white group-hover/badge:text-[#FF3B30] group-hover/badge:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <circle cx="12" cy="12" r="10" />
                       <circle cx="12" cy="12" r="3" />
                     </svg>
                   )}
-                  <span className="text-[9px] tracking-[0.2em] font-bold uppercase text-white/70">{profile.logo1Title || "Nikon Pro"}</span>
+                  <span className="text-[7px] md:text-[9px] tracking-wider md:tracking-[0.2em] font-bold uppercase text-white group-hover/badge:text-[#FF3B30] transition-colors leading-tight">{profile.logo1Title || "Trustworthy"}</span>
                 </div>
 
-                {/* WNPS Badge */}
-                <div className="flex items-center space-x-2 bg-white/5 border border-white/10 px-3.5 py-2 rounded-full hover:border-emerald/40 transition-all duration-300 group/badge cursor-default">
+                {/* Badge 2 */}
+                <div className="flex-1 flex flex-col md:flex-row items-center justify-center space-y-1 md:space-y-0 md:space-x-2 bg-[#FF3B30] border border-[#FF3B30] px-1 md:px-3.5 py-2 rounded-xl md:rounded-full hover:bg-white group/badge cursor-default transition-all duration-300 text-center">
                   {profile.logo2Url ? (
-                    <img src={profile.logo2Url} alt={profile.logo2Title || "WNPS SL"} className="w-4 h-4 object-contain filter brightness-95 group-hover/badge:scale-110 transition-transform" />
+                    <img src={profile.logo2Url} alt={profile.logo2Title || "Reliability"} className="w-4 h-4 md:w-5 md:h-5 object-contain filter brightness-95 group-hover/badge:scale-110 transition-transform" />
                   ) : (
-                    <svg className="w-4 h-4 text-emerald group-hover/badge:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <svg className="w-4 h-4 text-white group-hover/badge:text-[#FF3B30] group-hover/badge:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M12 2L2 22h20L12 2z" />
                       <path d="M12 18v4" />
                     </svg>
                   )}
-                  <span className="text-[9px] tracking-[0.2em] font-bold uppercase text-white/70">{profile.logo2Title || "WNPS SL"}</span>
+                  <span className="text-[7px] md:text-[9px] tracking-wider md:tracking-[0.2em] font-bold uppercase text-white group-hover/badge:text-[#FF3B30] transition-colors leading-tight">{profile.logo2Title || "Reliability"}</span>
                 </div>
 
-                {/* SLTDA Badge */}
-                <div className="flex items-center space-x-2 bg-white/5 border border-white/10 px-3.5 py-2 rounded-full hover:border-emerald/40 transition-all duration-300 group/badge cursor-default">
+                {/* Badge 3 */}
+                <div className="flex-1 flex flex-col md:flex-row items-center justify-center space-y-1 md:space-y-0 md:space-x-2 bg-[#FF3B30] border border-[#FF3B30] px-1 md:px-3.5 py-2 rounded-xl md:rounded-full hover:bg-white group/badge cursor-default transition-all duration-300 text-center">
                   {profile.logo3Url ? (
-                    <img src={profile.logo3Url} alt={profile.logo3Title || "SLTDA Certified"} className="w-4 h-4 object-contain filter brightness-95 group-hover/badge:scale-110 transition-transform" />
+                    <img src={profile.logo3Url} alt={profile.logo3Title || "Licensed SLTDA"} className="w-4 h-4 md:w-5 md:h-5 object-contain filter brightness-95 group-hover/badge:scale-110 transition-transform" />
                   ) : (
-                    <svg className="w-4 h-4 text-emerald group-hover/badge:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <svg className="w-4 h-4 text-white group-hover/badge:text-[#FF3B30] group-hover/badge:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                     </svg>
                   )}
-                  <span className="text-[9px] tracking-[0.2em] font-bold uppercase text-white/70">{profile.logo3Title || "SLTDA Certified"}</span>
+                  <span className="text-[7px] md:text-[9px] tracking-wider md:tracking-[0.2em] font-bold uppercase text-white group-hover/badge:text-[#FF3B30] transition-colors leading-tight">{profile.logo3Title || "Licensed SLTDA"}</span>
                 </div>
               </div>
             </div>
@@ -233,7 +233,7 @@ export default function BehindTheLens() {
             >
               {yearsCount}+
             </motion.h4>
-            <p className="text-white text-sm tracking-wider uppercase">Years Experience</p>
+            <p className="text-gray-700 font-semibold text-sm tracking-wider uppercase">Years of Excellence</p>
           </motion.div>
 
           <motion.div
@@ -252,7 +252,7 @@ export default function BehindTheLens() {
             >
               {expeditionsCount}+
             </motion.h4>
-            <p className="text-white text-sm tracking-wider uppercase">Signature Expeditions</p>
+            <p className="text-gray-700 font-semibold text-sm tracking-wider uppercase">Curated Packages</p>
           </motion.div>
         </div>
 
@@ -264,10 +264,10 @@ export default function BehindTheLens() {
           transition={{ duration: 0.6, delay: 0.5 }}
           className="mt-24"
         >
-          <p className="text-emerald text-sm tracking-[0.3em] uppercase text-center mb-4">
+          <p className="text-gray-600 text-sm tracking-[0.3em] uppercase text-center mb-4 font-semibold">
             WHY DIFFERENT
           </p>
-          <h3 className="font-serif text-4xl md:text-5xl font-bold text-white text-center mb-12">
+          <h3 className="font-serif text-4xl md:text-5xl font-bold text-[#FF3B30] text-center mb-12">
             PREMIUM WILDLIFE EXPERIENCES
           </h3>
 
@@ -325,7 +325,7 @@ export default function BehindTheLens() {
 
                   {/* Top Hover Elements */}
                   <div className="absolute top-0 left-0 right-0 p-6 flex justify-between items-start opacity-0 group-hover:opacity-100 transition-opacity duration-500 z-10">
-                    <div className="border border-emerald/50 bg-[#522367]/50 backdrop-blur-sm rounded-full px-4 py-1.5">
+                    <div className="border border-emerald/50 bg-[#0b57d0]/50 backdrop-blur-sm rounded-full px-4 py-1.5">
                       <span className="text-emerald text-xs font-semibold tracking-widest">{item.badge}</span>
                     </div>
                     <div className="bg-white/10 hover:bg-white/20 backdrop-blur-md p-2 rounded-full transition-colors">
@@ -357,9 +357,9 @@ export default function BehindTheLens() {
                     <motion.div
                       whileHover={{ scale: 1.05 }}
                       whileTap={{ scale: 0.95 }}
-                      className="flex items-center gap-2 px-6 py-2.5 bg-white text-[#522367] hover:bg-white/90 rounded-full font-bold tracking-widest text-xs transition-colors shadow-lg shadow-black/20"
+                      className="flex items-center gap-2 px-6 py-2.5 bg-[#FF3B30] text-white hover:bg-[#e6352b] rounded-full font-bold tracking-widest text-xs transition-colors shadow-lg shadow-[#FF3B30]/30"
                     >
-                      DISCOVER <ArrowRight className="w-4 h-4 text-[#522367]" />
+                      DISCOVER <ArrowRight className="w-4 h-4 text-white" />
                     </motion.div>
                   </div>
                 </motion.div>

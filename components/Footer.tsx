@@ -72,7 +72,7 @@ export default function Footer() {
   if (pathname?.startsWith('/admin-traelquest86')) return null;
 
   return (
-    <footer className="relative bg-[#310f3c] text-white overflow-hidden">
+    <footer className="relative bg-[#062b6e] text-white overflow-hidden">
       {/* Newsletter Section */}
       <div className="relative py-24 border-b border-white/10">
         <div className="container mx-auto px-6 text-center">
@@ -106,7 +106,7 @@ export default function Footer() {
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
                   type="submit"
-                  className="w-full md:w-auto bg-white hover:bg-white/90 text-[#522367] px-8 py-4 rounded-full font-semibold tracking-wider transition-all duration-300 shadow-lg shadow-white/10"
+                  className="w-full md:w-auto bg-[#FF3B30] hover:bg-[#e6352b] text-white px-8 py-4 rounded-full font-semibold tracking-wider transition-all duration-300 shadow-lg shadow-[#FF3B30]/30"
                 >
                   {t.newsletter.button}
                 </motion.button>
@@ -125,9 +125,9 @@ export default function Footer() {
           <div className="flex flex-col lg:flex-row justify-between gap-12 lg:gap-24">
             {/* Brand */}
             <div className="lg:w-2/5">
-              <div className="flex items-center space-x-3 mb-6">
-                <div className="h-16 md:h-20 flex items-center">
-                  <img src="/images/logo/brand-logo.png" alt="Travel Quest Logo" className="h-full w-auto object-contain drop-shadow-md" />
+              <div className="flex items-center mb-6">
+                <div className="inline-flex bg-white px-5 py-3 rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.15)] items-center justify-center">
+                  <img src="/images/logo/brand-logo.png" alt="Travel Quest Logo" className="h-12 md:h-14 w-auto object-contain" />
                 </div>
               </div>
               <p className="text-white/60 text-sm leading-relaxed max-w-md">
@@ -210,7 +210,7 @@ export default function Footer() {
                   <motion.button
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
-                    className="w-full md:w-auto justify-center bg-white hover:bg-white/90 text-[#522367] px-6 py-3 rounded-full text-sm font-semibold tracking-wider transition-all duration-300 flex items-center space-x-2 shadow-lg shadow-white/10"
+                    className="w-full md:w-auto justify-center bg-[#FF3B30] hover:bg-[#e6352b] text-white px-6 py-3 rounded-full text-sm font-semibold tracking-wider transition-all duration-300 flex items-center space-x-2 shadow-lg shadow-[#FF3B30]/30"
                   >
                     <MessageCircle className="w-4 h-4" />
                     <span>{t.footer.chatWhatsapp}</span>

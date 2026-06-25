@@ -80,7 +80,7 @@ export default function VisaBookingForm() {
           transition={{ duration: 0.6 }}
           className="lg:col-span-5 space-y-6"
         >
-          <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-6 md:p-8 space-y-6">
+          <div className="bg-[#003580] backdrop-blur-xl border border-[#002b66] rounded-3xl p-6 md:p-8 space-y-6">
             <h3 className="font-serif text-2xl md:text-3xl font-bold text-white flex items-center gap-3">
               <span className="text-[var(--accent)] font-semibold">
                 {isEn ? 'Seamless Visa' : 'පහසු වීසා'}
@@ -164,7 +164,7 @@ export default function VisaBookingForm() {
           transition={{ duration: 0.6, delay: 0.1 }}
           className="lg:col-span-7"
         >
-          <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-6 md:p-8 shadow-[0_30px_60px_rgba(0,0,0,0.25)] relative overflow-hidden">
+          <div className="bg-[#003580] backdrop-blur-xl border border-[#002b66] rounded-3xl p-6 md:p-8 shadow-[0_30px_60px_rgba(0,0,0,0.25)] relative overflow-hidden">
             
             {/* Background Glow Effect */}
             <div className="absolute top-0 right-0 w-48 h-48 bg-[var(--accent)]/10 rounded-full blur-[80px] pointer-events-none" />
@@ -351,7 +351,7 @@ export default function VisaBookingForm() {
                     disabled={isSubmitting}
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
-                    className="w-full bg-[var(--accent)] hover:bg-[var(--accent-light)] text-neutral-950 py-3.5 rounded-xl font-bold tracking-widest text-xs uppercase transition-all duration-300 flex items-center justify-center gap-2 shadow-[0_10px_20px_rgba(212,175,55,0.15)] disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full bg-[#FF3B30] hover:bg-[#e6352b] text-white py-3.5 rounded-xl font-bold tracking-widest text-xs uppercase transition-all duration-300 flex items-center justify-center gap-2 shadow-[0_10px_20px_rgba(255,59,48,0.3)] disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isSubmitting ? (
                       <div className="w-5 h-5 border-2 border-neutral-950/30 border-t-neutral-950 rounded-full animate-spin" />

@@ -4,19 +4,48 @@ import { useState, useEffect, useRef } from 'react';
 import { doc, getDoc, setDoc, collection, getDocs, deleteDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { tours as defaultInboundTours, outboundTours as defaultOutboundTours } from '@/lib/data';
+import { dummyInboundTours } from '@/lib/dummy_inbound_data';
+import { dummyOutboundTours } from '@/lib/dummy_outbound_data';
 import type { Tour } from '@/types';
 import {
   TreePine, Globe, Image as ImageIcon,
   Trash2, Upload, Loader2, Save,
   CheckCircle, AlertCircle, Eye, User, Camera,
   Plus, X, ChevronUp, ChevronDown, Edit, ListCollapse, Sparkles,
-  MessageSquare, Star
+  MessageSquare, Star, Clock, Mail, Calendar, Users, Phone
 } from 'lucide-react';
 import Image from 'next/image';
 
 type TourType = 'inbound' | 'outbound';
-type ActiveTab = 'inbound' | 'outbound' | 'aboutme' | 'outboundbanner' | 'testimonials' | 'footer' | 'gallery' | 'packages';
+type ActiveTab = 'inbound' | 'outbound' | 'aboutme' | 'outboundbanner' | 'testimonials' | 'footer' | 'gallery' | 'packages' | 'inbound-packages' | 'outbound-packages' | 'messages' | 'tour-inquiries';
 type ImageTab = 'desktop' | 'mobile';
+
+
+
+interface TourInquiry {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  tour: string;
+  groupSize: string;
+  startDate: string;
+  childrenCount: string;
+  childrenAges: string;
+  specialRequests: string;
+  createdAt: string;
+  status: 'new' | 'pending' | 'processing' | 'completed';
+}
+
+interface ContactMessage {
+  id: string;
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+  createdAt: string;
+  readStatus: boolean;
+}
 
 interface HeroSettings {
   useDefault: boolean;
@@ -44,6 +73,10 @@ interface AboutMeSettings {
   logo2Title?: string;
   logo3Url?: string;
   logo3Title?: string;
+  vision: string;
+  mission: string[];
+  services: { title: string; description: string }[];
+  team: { role: string; description: string; accent?: string }[];
 }
 
 interface OutboundBannerItem {
@@ -102,22 +135,76 @@ const defaultOutboundSettings: HeroSettings = {
 };
 
 const defaultAboutMeSettings: AboutMeSettings = {
-  header: 'BEHIND THE LENSE',
-  name: 'Nethmal Peiris',
-  profileImage: 'https://images.unsplash.com/photo-1552960394-c81add8de6b8?q=80&w=800',
-  description: '"Since 2019, my lens has been searching for the soul of Sri Lanka. To guide a tour is not just to show animals, but to translate the language of the jungle to those who walk with me."',
-  subDescription: 'After dedicating several years to wildlife photography in 2024, I founded Ceylon Wild Escapes to share the magical experience of nature with enthusiasts. We prioritize ethical tracking and getting you the perfect spot for that award-winning shot.',
+  header: 'ABOUT TRAVEL QUEST',
+  name: 'Travel Quest Pvt Ltd',
+  profileImage: 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?q=80&w=800',
+  description: '"Founded in 2014, Travel Quest Pvt Ltd has grown into a trusted name in Sri Lanka’s travel and tourism industry. We specialize in both inbound and outbound journeys, creating seamless and memorable experiences for every traveler."',
+  subDescription: 'Our foundation rests on trust, reliability, and customer care — values that guide every interaction and ensure our clients feel supported from the first inquiry to the final destination. With over a decade of expertise, we are passionate about showcasing the beauty of Sri Lanka to international visitors while curating enriching adventures abroad for local travelers.',
   instagram: 'https://instagram.com',
-  facebook: 'https://facebook.com',
+  facebook: 'https://www.facebook.com/share/1GbgZVfEww/',
   tiktok: 'https://tiktok.com',
-  yearsOfExp: 6,
-  expeditions: 10,
+  yearsOfExp: 12,
+  expeditions: 250,
   logo1Url: '',
-  logo1Title: 'Nikon Pro',
+  logo1Title: 'Trustworthy',
   logo2Url: '',
-  logo2Title: 'WNPS SL',
+  logo2Title: 'Reliability',
   logo3Url: '',
-  logo3Title: 'SLTDA Certified',
+  logo3Title: 'Licensed SLTDA',
+  vision: 'To be the most trusted travel partner in the region, inspiring people to explore the world and discover themselves through meaningful journeys.',
+  mission: [
+    "Exceptional experiences blending comfort, adventure, and cultural immersion.",
+    "Personalized services tailored to the unique needs of every traveller.",
+    "Upholding integrity, reliability, and innovation in all travel solutions.",
+    "Promoting sustainable tourism that respects local communities and the environment."
+  ],
+  services: [
+    {
+      title: 'Inbound Tours',
+      description: 'Cultural heritage tours, wildlife safaris, beach holidays, wellness retreats, and adventure travel across Sri Lanka.'
+    },
+    {
+      title: 'Outbound Tours',
+      description: 'Curated international holiday packages, guided tours, and customized travel itineraries to destinations worldwide.'
+    },
+    {
+      title: 'Corporate Travel',
+      description: 'Seamless business travel management, MICE (meetings, incentives, conferences, and exhibitions) tours.'
+    },
+    {
+      title: 'Visa Consultancy',
+      description: 'Expert guidance for embassy communications, visa interview preparation, and end-to-end documentation processes.'
+    },
+    {
+      title: 'Ticketing Services',
+      description: 'Hassle-free air, rail, and bus reservations with competitive pricing and optimized routes.'
+    },
+    {
+      title: 'Hotel Bookings',
+      description: 'Handpicked accommodation options worldwide tailored to your budget, preference, and travel theme.'
+    },
+    {
+      title: 'Specialized Tours',
+      description: 'Custom honeymoon packages, memorable family vacations, coordinated group tours, and sacred pilgrimages.'
+    }
+  ],
+  team: [
+    {
+      role: 'Directors',
+      description: 'Provide strategic leadership and ensure the company’s vision of excellence remains at the heart of all operations.',
+      accent: '#E85D04'
+    },
+    {
+      role: 'Visa Consultant',
+      description: 'Specialist in embassy communications and visa documentation, guiding clients seamlessly through complex processes.',
+      accent: '#2B9348'
+    },
+    {
+      role: 'Tour Executive',
+      description: 'Designs and manages customized itineraries, ensuring every single tour is perfectly planned and unforgettable.',
+      accent: '#00B4D8'
+    }
+  ]
 };
 
 const defaultOutboundBannerConfig: OutboundBannerConfig = {
@@ -255,11 +342,11 @@ const defaultFooterConfig: FooterConfig = {
   addressLine1: "No 21/12A, Dewala Road,",
   addressLine2: "Pagoda, Nugegoda,",
   addressLine3: "Sri Lanka.",
-  inquiriesEmail: "info@travelquest.com",
+  inquiriesEmail: "info@travelquest.lk",
   instagramLink: "https://instagram.com",
-  facebookLink: "https://facebook.com",
+  facebookLink: "https://www.facebook.com/share/1GbgZVfEww/",
   tiktokLink: "https://tiktok.com",
-  whatsappNumber: "+94717922356",
+  whatsappNumber: "+94777150250",
   expeditions: [
     { name: "Pulli Trail", link: "/tours/pulli-trail" },
     { name: "Kanda Trail", link: "/tours/kanda-trail" },
@@ -362,7 +449,97 @@ export default function AdminDashboard() {
   const [authError, setAuthError] = useState('');
 
   const [selectedMenu, setSelectedMenu] = useState<ActiveTab>('inbound');
+
+  // Messages State
+  const [messages, setMessages] = useState<ContactMessage[]>([]);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+
+  useEffect(() => {
+    if (selectedMenu === 'messages') {
+      fetchMessages();
+    }
+  }, [selectedMenu]);
+
+  const fetchMessages = async () => {
+    setLoadingMessages(true);
+    try {
+      const msgsRef = collection(db, 'clientData', 'contact_form', 'messages');
+      const snapshot = await getDocs(msgsRef);
+      const msgsData = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      })) as ContactMessage[];
+      
+      // Sort by newest first
+      msgsData.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      setMessages(msgsData);
+    } catch (error) {
+      console.error('Error fetching messages:', error);
+    } finally {
+      setLoadingMessages(false);
+    }
+  };
+
+
+  // Tour Inquiries State
+  const [tourInquiries, setTourInquiries] = useState<TourInquiry[]>([]);
+  const [loadingInquiries, setLoadingInquiries] = useState(false);
+  const [inquiryStatusFilter, setInquiryStatusFilter] = useState<string>('all');
+
+  useEffect(() => {
+    if (selectedMenu === 'tour-inquiries') {
+      fetchTourInquiries();
+    }
+  }, [selectedMenu]);
+
+  const fetchTourInquiries = async () => {
+    setLoadingInquiries(true);
+    try {
+      const inqRef = collection(db, 'clientData', 'tour_inquiries', 'submissions');
+      const snapshot = await getDocs(inqRef);
+      const inqData = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      })) as TourInquiry[];
+      
+      inqData.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      setTourInquiries(inqData);
+    } catch (error) {
+      console.error('Error fetching tour inquiries:', error);
+    } finally {
+      setLoadingInquiries(false);
+    }
+  };
+
+  const updateInquiryStatus = async (inquiryId: string, newStatus: 'new' | 'pending' | 'processing' | 'completed') => {
+    try {
+      const inqRef = doc(db, 'clientData', 'tour_inquiries', 'submissions', inquiryId);
+      await setDoc(inqRef, { status: newStatus }, { merge: true });
+      setTourInquiries(tourInquiries.map(inq => 
+        inq.id === inquiryId ? { ...inq, status: newStatus } : inq
+      ));
+    } catch (error) {
+      console.error('Error updating status:', error);
+      alert('Failed to update status.');
+    }
+  };
+
+  const toggleReadStatus = async (messageId: string, currentStatus: boolean) => {
+    try {
+      const msgRef = doc(db, 'clientData', 'contact_form', 'messages', messageId);
+      await setDoc(msgRef, { readStatus: !currentStatus }, { merge: true });
+      // Update local state
+      setMessages(messages.map(msg => 
+        msg.id === messageId ? { ...msg, readStatus: !currentStatus } : msg
+      ));
+    } catch (error) {
+      console.error('Error updating read status:', error);
+      alert('Failed to update status.');
+    }
+  };
+
   const [imageTab, setImageTab] = useState<ImageTab>('desktop');
+  const [defaultHero, setDefaultHero] = useState<TourType>('inbound');
 
   // Form states
   const [settings, setSettings] = useState<HeroSettings>(defaultInboundSettings);
@@ -414,6 +591,21 @@ export default function AdminDashboard() {
     setAuthLoading(false);
   }, []);
 
+  // Fetch global default hero setting
+  useEffect(() => {
+    async function loadGlobalSettings() {
+      try {
+        const docSnap = await getDoc(doc(db, 'hero_settings', 'global'));
+        if (docSnap.exists()) {
+          setDefaultHero((docSnap.data().defaultType as TourType) || 'inbound');
+        }
+      } catch (err) {
+        console.error('Error fetching global settings:', err);
+      }
+    }
+    loadGlobalSettings();
+  }, []);
+
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     if (username === 'admin@travelquest56.com' && password === 'TravelQuest1998@') {
@@ -439,7 +631,10 @@ export default function AdminDashboard() {
           const docRef = doc(db, 'aboutme', 'profile');
           const docSnap = await getDoc(docRef);
           if (docSnap.exists()) {
-            setAboutMeSettings(docSnap.data() as AboutMeSettings);
+            setAboutMeSettings({
+              ...defaultAboutMeSettings,
+              ...docSnap.data()
+            });
           } else {
             setAboutMeSettings(defaultAboutMeSettings);
           }
@@ -489,6 +684,7 @@ export default function AdminDashboard() {
           });
           list.sort((a, b) => a.title.localeCompare(b.title));
           setPackagesList(list);
+
         } else {
           const docRef = doc(db, 'hero_settings', selectedMenu);
           const docSnap = await getDoc(docRef);
@@ -537,6 +733,11 @@ export default function AdminDashboard() {
       } else if (selectedMenu === 'gallery') {
         const docRef = doc(db, 'gallery_settings', 'config');
         await setDoc(docRef, galleryConfig);
+      } else if (selectedMenu === 'packages') {
+        // Packages are saved individually via their own handlers; global Save button not applicable here
+        showFeedback('success', 'Use the dedicated package save buttons to save changes.');
+        setSaving(false);
+        return;
       } else {
         const docRef = doc(db, 'hero_settings', selectedMenu);
         await setDoc(docRef, settings);
@@ -558,10 +759,10 @@ export default function AdminDashboard() {
       method: 'POST',
       body: formData,
     });
-    if (!res.ok) {
-      throw new Error('Upload server error');
-    }
     const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Upload server error');
+    }
     return data.url;
   };
 
@@ -646,14 +847,16 @@ export default function AdminDashboard() {
     setLoading(true);
     try {
       // 1. Seed Inbound Tours
-      for (const tour of defaultInboundTours) {
+      const allInbound = [...defaultInboundTours, ...dummyInboundTours];
+      for (const tour of allInbound) {
         const docRef = doc(db, 'packages', 'inbound', 'tours', tour.id);
-        await setDoc(docRef, tour);
+        await setDoc(docRef, { ...tour, useDefault: true });
       }
       // 2. Seed Outbound Tours
-      for (const tour of defaultOutboundTours) {
+      const allOutbound = [...defaultOutboundTours, ...dummyOutboundTours];
+      for (const tour of allOutbound) {
         const docRef = doc(db, 'packages', 'outbound', 'tours', tour.id);
-        await setDoc(docRef, tour);
+        await setDoc(docRef, { ...tour, useDefault: true });
       }
       showFeedback('success', 'Default packages seeded successfully!');
       
@@ -947,7 +1150,7 @@ export default function AdminDashboard() {
       <div className="min-h-screen bg-[#020617] flex items-center justify-center px-4 text-white relative overflow-hidden">
         {/* Background glow effects */}
         <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-emerald/10 blur-[100px] rounded-full" />
-        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-[#522367]/15 blur-[100px] rounded-full" />
+        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-[#0b57d0]/15 blur-[100px] rounded-full" />
 
         <div className="w-full max-w-md bg-white/[0.03] backdrop-blur-xl border border-white/[0.08] shadow-[0_8px_32px_rgba(0,0,0,0.37)] rounded-3xl p-8 md:p-10 relative z-10">
           <div className="text-center mb-8">
@@ -1081,6 +1284,7 @@ export default function AdminDashboard() {
               Outbound Tours
             </button>
 
+
             <h3 className="text-white/40 text-xs font-bold tracking-widest uppercase px-4 mt-6 mb-2">
               Website Content
             </h3>
@@ -1150,6 +1354,29 @@ export default function AdminDashboard() {
               <TreePine className="w-4 h-4" />
               Tour Packages
             </button>
+
+            <button
+              onClick={() => setSelectedMenu('messages')}
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${selectedMenu === 'messages'
+                  ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
+                  : 'text-white/60 hover:bg-white/5 hover:text-white'
+                }`}
+            >
+              <MessageSquare className="w-4 h-4" />
+              Inquiries
+            </button>
+
+            <button
+              onClick={() => setSelectedMenu('tour-inquiries')}
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${selectedMenu === 'tour-inquiries'
+                  ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
+                  : 'text-white/60 hover:bg-white/5 hover:text-white'
+                }`}
+            >
+              <Calendar className="w-4 h-4" />
+              Tour Inquiries
+            </button>
+
           </div>
 
           {/* Right Form / Panel */}
@@ -1465,6 +1692,220 @@ export default function AdminDashboard() {
                         </div>
                       </div>
                     </div>
+
+                    {/* Vision & Mission Editor */}
+                    <div className="border-t border-white/10 pt-6 space-y-6">
+                      <h4 className="text-white/60 text-xs font-bold uppercase tracking-wider">Vision & Mission</h4>
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                          Vision Statement
+                        </label>
+                        <textarea
+                          value={aboutMeSettings.vision || ''}
+                          onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, vision: e.target.value })}
+                          placeholder="Our corporate vision statement..."
+                          rows={3}
+                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
+                        />
+                      </div>
+
+                      <div className="space-y-4">
+                        <div className="flex justify-between items-center">
+                          <label className="block text-xs font-bold uppercase tracking-wider text-white/60">
+                            Mission Points
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const newMission = [...(aboutMeSettings.mission || [])];
+                              newMission.push('');
+                              setAboutMeSettings({ ...aboutMeSettings, mission: newMission });
+                            }}
+                            className="flex items-center gap-1 text-[10px] text-emerald hover:text-emerald/80 font-bold uppercase tracking-wider"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> Add Point
+                          </button>
+                        </div>
+
+                        <div className="space-y-3">
+                          {(aboutMeSettings.mission || []).map((point, index) => (
+                            <div key={index} className="flex items-center gap-3">
+                              <input
+                                type="text"
+                                value={point}
+                                onChange={(e) => {
+                                  const newMission = [...aboutMeSettings.mission];
+                                  newMission[index] = e.target.value;
+                                  setAboutMeSettings({ ...aboutMeSettings, mission: newMission });
+                                }}
+                                placeholder={`Mission point ${index + 1}`}
+                                className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm font-semibold"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const newMission = (aboutMeSettings.mission || []).filter((_, i) => i !== index);
+                                  setAboutMeSettings({ ...aboutMeSettings, mission: newMission });
+                                }}
+                                className="p-3 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-xl transition-all"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Services Editor */}
+                    <div className="border-t border-white/10 pt-6 space-y-4">
+                      <div className="flex justify-between items-center">
+                        <h4 className="text-white/60 text-xs font-bold uppercase tracking-wider">Our Services</h4>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const newServices = [...(aboutMeSettings.services || [])];
+                            newServices.push({ title: 'New Service', description: '' });
+                            setAboutMeSettings({ ...aboutMeSettings, services: newServices });
+                          }}
+                          className="flex items-center gap-1 text-[10px] text-emerald hover:text-emerald/80 font-bold uppercase tracking-wider"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Add Service
+                        </button>
+                      </div>
+
+                      <div className="space-y-4">
+                        {(aboutMeSettings.services || []).map((service, index) => (
+                          <div key={index} className="bg-white/5 border border-white/10 p-5 rounded-2xl space-y-4">
+                            <div className="flex justify-between items-center">
+                              <span className="text-[10px] font-bold uppercase text-white/30">Service #{index + 1}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const newServices = (aboutMeSettings.services || []).filter((_, i) => i !== index);
+                                  setAboutMeSettings({ ...aboutMeSettings, services: newServices });
+                                }}
+                                className="text-red-400 hover:text-red-300 transition-colors"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-1 gap-4">
+                              <div>
+                                <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1">Service Title</label>
+                                <input
+                                  type="text"
+                                  value={service.title}
+                                  onChange={(e) => {
+                                    const newServices = [...aboutMeSettings.services];
+                                    newServices[index] = { ...service, title: e.target.value };
+                                    setAboutMeSettings({ ...aboutMeSettings, services: newServices });
+                                  }}
+                                  placeholder="e.g. Outbound tours"
+                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1">Service Description</label>
+                                <textarea
+                                  value={service.description}
+                                  onChange={(e) => {
+                                    const newServices = [...aboutMeSettings.services];
+                                    newServices[index] = { ...service, description: e.target.value };
+                                    setAboutMeSettings({ ...aboutMeSettings, services: newServices });
+                                  }}
+                                  placeholder="Provide description..."
+                                  rows={2}
+                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Team Editor */}
+                    <div className="border-t border-white/10 pt-6 space-y-4">
+                      <div className="flex justify-between items-center">
+                        <h4 className="text-white/60 text-xs font-bold uppercase tracking-wider">Our Team</h4>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const newTeam = [...(aboutMeSettings.team || [])];
+                            newTeam.push({ role: 'New Role', description: '', accent: '#10b981' });
+                            setAboutMeSettings({ ...aboutMeSettings, team: newTeam });
+                          }}
+                          className="flex items-center gap-1 text-[10px] text-emerald hover:text-emerald/80 font-bold uppercase tracking-wider"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Add Member
+                        </button>
+                      </div>
+
+                      <div className="space-y-4">
+                        {(aboutMeSettings.team || []).map((member, index) => (
+                          <div key={index} className="bg-white/5 border border-white/10 p-5 rounded-2xl space-y-4">
+                            <div className="flex justify-between items-center">
+                              <span className="text-[10px] font-bold uppercase text-white/30">Team Role #{index + 1}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const newTeam = (aboutMeSettings.team || []).filter((_, i) => i !== index);
+                                  setAboutMeSettings({ ...aboutMeSettings, team: newTeam });
+                                }}
+                                className="text-red-400 hover:text-red-300 transition-colors"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                              <div>
+                                <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1">Role Title</label>
+                                <input
+                                  type="text"
+                                  value={member.role}
+                                  onChange={(e) => {
+                                    const newTeam = [...aboutMeSettings.team];
+                                    newTeam[index] = { ...member, role: e.target.value };
+                                    setAboutMeSettings({ ...aboutMeSettings, team: newTeam });
+                                  }}
+                                  placeholder="e.g. Visa Consultant"
+                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1">Accent Hex Color</label>
+                                <input
+                                  type="text"
+                                  value={member.accent || ''}
+                                  onChange={(e) => {
+                                    const newTeam = [...aboutMeSettings.team];
+                                    newTeam[index] = { ...member, accent: e.target.value };
+                                    setAboutMeSettings({ ...aboutMeSettings, team: newTeam });
+                                  }}
+                                  placeholder="e.g. #2B9348"
+                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                                />
+                              </div>
+                              <div className="md:col-span-2">
+                                <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1">Role Description</label>
+                                <textarea
+                                  value={member.description}
+                                  onChange={(e) => {
+                                    const newTeam = [...aboutMeSettings.team];
+                                    newTeam[index] = { ...member, description: e.target.value };
+                                    setAboutMeSettings({ ...aboutMeSettings, team: newTeam });
+                                  }}
+                                  placeholder="Provide description..."
+                                  rows={2}
+                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 ) : selectedMenu === 'outboundbanner' ? (
                   /* Outbound Banner Form */
@@ -1776,6 +2217,196 @@ export default function AdminDashboard() {
                       </div>
                     )}
                   </div>
+                ) : selectedMenu === 'messages' ? (
+                  /* Messages Display Panel */
+                  <div className="space-y-6">
+                    <div className="flex justify-between items-center bg-white/5 border border-white/10 rounded-2xl p-6">
+                      <div>
+                        <h2 className="text-2xl font-serif font-bold text-white mb-2">Customer Inquiries</h2>
+                        <p className="text-white/60 text-sm">View and manage messages from the contact form.</p>
+                      </div>
+                      <button 
+                        onClick={fetchMessages}
+                        className="flex items-center space-x-2 bg-emerald/20 text-emerald hover:bg-emerald/30 px-4 py-2 rounded-xl transition-colors"
+                      >
+                        {loadingMessages ? <Loader2 className="w-4 h-4 animate-spin" /> : <Loader2 className="w-4 h-4" />}
+                        <span>Refresh</span>
+                      </button>
+                    </div>
+
+                    {loadingMessages ? (
+                      <div className="flex justify-center py-20">
+                        <Loader2 className="w-8 h-8 text-emerald animate-spin" />
+                      </div>
+                    ) : messages.length === 0 ? (
+                      <div className="bg-white/5 border border-white/10 rounded-2xl p-12 text-center">
+                        <MessageSquare className="w-12 h-12 text-white/20 mx-auto mb-4" />
+                        <p className="text-white/60">No messages found.</p>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-4">
+                        {messages.map(msg => (
+                          <div 
+                            key={msg.id} 
+                            className={`bg-white/5 border rounded-2xl p-6 transition-all ${msg.readStatus ? 'border-white/10 opacity-70' : 'border-emerald/50 shadow-[0_0_15px_rgba(52,211,153,0.15)]'}`}
+                          >
+                            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-4">
+                              <div>
+                                <div className="flex items-center gap-3 mb-1">
+                                  <h3 className="text-lg font-bold text-white">{msg.name}</h3>
+                                  {!msg.readStatus && (
+                                    <span className="bg-green-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">New</span>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-4 text-sm text-white/60">
+                                  <a href={`mailto:${msg.email}`} className="flex items-center gap-1 hover:text-emerald transition-colors">
+                                    <Mail className="w-4 h-4" /> {msg.email}
+                                  </a>
+                                  <span className="flex items-center gap-1">
+                                    <Clock className="w-4 h-4" /> {new Date(msg.createdAt).toLocaleString()}
+                                  </span>
+                                </div>
+                              </div>
+                              <button
+                                onClick={() => toggleReadStatus(msg.id, msg.readStatus)}
+                                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${msg.readStatus ? 'bg-white/10 text-white hover:bg-white/20' : 'bg-emerald text-[#020617] hover:bg-emerald/90'}`}
+                              >
+                                {msg.readStatus ? <CheckCircle className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+                                <span>{msg.readStatus ? 'Mark as Unread' : 'Mark as Read'}</span>
+                              </button>
+                            </div>
+                            
+                            <div className="bg-black/20 rounded-xl p-4 border border-white/10">
+                              <p className="text-white/60 text-xs uppercase tracking-wider font-bold mb-2">Subject: <span className="text-emerald ml-1">{msg.subject}</span></p>
+                              <p className="text-white whitespace-pre-wrap text-sm leading-relaxed">{msg.message}</p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                ) : selectedMenu === 'tour-inquiries' ? (
+                  /* Tour Inquiries Display Panel */
+                  <div className="space-y-6">
+                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-white/5 border border-white/10 rounded-2xl p-6 gap-4">
+                      <div>
+                        <h2 className="text-2xl font-serif font-bold text-white mb-2">Tour Inquiries</h2>
+                        <p className="text-white/60 text-sm">Manage incoming tour booking requests and their processing status.</p>
+                      </div>
+                      <div className="flex items-center gap-4 w-full md:w-auto">
+                        <select
+                          value={inquiryStatusFilter}
+                          onChange={(e) => setInquiryStatusFilter(e.target.value)}
+                          className="bg-white/10 border border-white/20 text-white text-sm rounded-xl px-4 py-2 focus:outline-none focus:border-emerald w-full md:w-auto"
+                        >
+                          <option value="all" className="text-black">All Statuses</option>
+                          <option value="new" className="text-black">New</option>
+                          <option value="pending" className="text-black">Pending</option>
+                          <option value="processing" className="text-black">Processing</option>
+                          <option value="completed" className="text-black">Completed</option>
+                        </select>
+                        <button 
+                          onClick={fetchTourInquiries}
+                          className="flex items-center space-x-2 bg-emerald/20 text-emerald hover:bg-emerald/30 px-4 py-2 rounded-xl transition-colors shrink-0"
+                        >
+                          {loadingInquiries ? <Loader2 className="w-4 h-4 animate-spin" /> : <Loader2 className="w-4 h-4" />}
+                          <span className="hidden md:inline">Refresh</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {loadingInquiries ? (
+                      <div className="flex justify-center py-20">
+                        <Loader2 className="w-8 h-8 text-emerald animate-spin" />
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-4">
+                        {tourInquiries
+                          .filter(inq => inquiryStatusFilter === 'all' || inq.status === inquiryStatusFilter)
+                          .length === 0 ? (
+                            <div className="bg-white/5 border border-white/10 rounded-2xl p-12 text-center">
+                              <Calendar className="w-12 h-12 text-white/20 mx-auto mb-4" />
+                              <p className="text-white/60">No tour inquiries found for the selected filter.</p>
+                            </div>
+                        ) : (
+                          tourInquiries
+                            .filter(inq => inquiryStatusFilter === 'all' || inq.status === inquiryStatusFilter)
+                            .map(inq => (
+                              <div 
+                                key={inq.id} 
+                                className={`bg-white/5 border rounded-2xl p-6 transition-all ${
+                                  inq.status === 'completed' ? 'border-white/10 opacity-70' : 
+                                  inq.status === 'new' ? 'border-emerald/50 shadow-[0_0_15px_rgba(52,211,153,0.15)]' : 
+                                  'border-white/20'
+                                }`}
+                              >
+                                <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-4 gap-4">
+                                  <div>
+                                    <div className="flex items-center gap-3 mb-1">
+                                      <h3 className="text-lg font-bold text-white">{inq.fullName}</h3>
+                                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                                        inq.status === 'new' ? 'bg-green-500 text-white' :
+                                        inq.status === 'pending' ? 'bg-amber-400 text-black' :
+                                        inq.status === 'processing' ? 'bg-blue-400 text-white' :
+                                        'bg-white/20 text-white'
+                                      }`}>
+                                        {inq.status}
+                                      </span>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-4 text-sm text-white/60">
+                                      <a href={`mailto:${inq.email}`} className="flex items-center gap-1 hover:text-emerald transition-colors">
+                                        <Mail className="w-3.5 h-3.5" /> {inq.email}
+                                      </a>
+                                      <a href={`tel:${inq.phone}`} className="flex items-center gap-1 hover:text-emerald transition-colors">
+                                        <Phone className="w-3.5 h-3.5" /> {inq.phone}
+                                      </a>
+                                      <span className="flex items-center gap-1">
+                                        <Clock className="w-3.5 h-3.5" /> {new Date(inq.createdAt).toLocaleString()}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-white/40 text-xs font-bold uppercase">Change Status:</span>
+                                    <select
+                                      value={inq.status}
+                                      onChange={(e) => updateInquiryStatus(inq.id, e.target.value as any)}
+                                      className="bg-white/10 border border-white/20 text-white text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-emerald"
+                                    >
+                                      <option value="new" className="text-black">New</option>
+                                      <option value="pending" className="text-black">Pending</option>
+                                      <option value="processing" className="text-black">Processing</option>
+                                      <option value="completed" className="text-black">Completed</option>
+                                    </select>
+                                  </div>
+                                </div>
+                                
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                                  <div className="bg-black/20 rounded-xl p-4 border border-white/10">
+                                    <h4 className="text-emerald/80 text-[10px] font-bold uppercase tracking-wider mb-2">Tour Details</h4>
+                                    <div className="space-y-2 text-sm">
+                                      <div className="flex justify-between border-b border-white/10 pb-1"><span className="text-white/70">Expedition:</span> <span className="text-emerald font-bold text-right">{inq.tour}</span></div>
+                                      <div className="flex justify-between border-b border-white/10 pb-1"><span className="text-white/70">Start Date:</span> <span className="text-white font-medium">{inq.startDate || 'Not specified'}</span></div>
+                                      <div className="flex justify-between border-b border-white/10 pb-1"><span className="text-white/70">Group Size:</span> <span className="text-white font-medium">{inq.groupSize} Person(s)</span></div>
+                                      <div className="flex justify-between"><span className="text-white/70">Children:</span> <span className="text-white font-medium">{inq.childrenCount} (Ages: {inq.childrenAges || 'N/A'})</span></div>
+                                    </div>
+                                  </div>
+                                  <div className="bg-black/20 rounded-xl p-4 border border-white/10">
+                                    <h4 className="text-emerald/80 text-[10px] font-bold uppercase tracking-wider mb-2 flex items-center gap-1">
+                                      <MessageSquare className="w-3 h-3" /> Special Requests
+                                    </h4>
+                                    <p className="text-white whitespace-pre-wrap text-sm leading-relaxed">
+                                      {inq.specialRequests || <span className="italic text-white/40">No special requests provided.</span>}
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                            ))
+                        )}
+                      </div>
+                    )}
+                  </div>
+
                 ) : selectedMenu === 'footer' ? (
                   /* Footer Form */
                   <div className="space-y-8">
@@ -1827,7 +2458,7 @@ export default function AdminDashboard() {
                             type="email"
                             value={footerConfig.inquiriesEmail}
                             onChange={(e) => setFooterConfig({ ...footerConfig, inquiriesEmail: e.target.value })}
-                            placeholder="e.g. info@travelquest.com"
+                            placeholder="e.g. info@travelquest.lk"
                             className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold text-sm"
                           />
                         </div>
@@ -1841,7 +2472,7 @@ export default function AdminDashboard() {
                             type="text"
                             value={footerConfig.whatsappNumber}
                             onChange={(e) => setFooterConfig({ ...footerConfig, whatsappNumber: e.target.value })}
-                            placeholder="e.g. +94717922356"
+                            placeholder="e.g. +94777150250"
                             className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold text-sm"
                           />
                         </div>
@@ -2280,6 +2911,7 @@ export default function AdminDashboard() {
                                   excludes: [],
                                   keyDestinations: [],
                                   itinerary: [],
+                                  useDefault: false,
                                   wildlife: []
                                 });
                                 setActiveFormTab('basic');
@@ -2350,7 +2982,7 @@ export default function AdminDashboard() {
                                     <div className="absolute top-3 right-3 bg-black/60 backdrop-blur-md px-3 py-1 rounded-full border border-white/10">
                                       <span className="text-[10px] font-bold uppercase tracking-wider text-white">{pkg.category}</span>
                                     </div>
-                                    <div className="absolute bottom-3 left-3 bg-[#310f3c] backdrop-blur-md px-3 py-1 rounded-full border border-white/10">
+                                    <div className="absolute bottom-3 left-3 bg-[#062b6e] backdrop-blur-md px-3 py-1 rounded-full border border-white/10">
                                       <span className="text-[10px] font-bold tracking-wider text-emerald">{pkg.duration}</span>
                                     </div>
                                   </div>
@@ -2360,11 +2992,11 @@ export default function AdminDashboard() {
                                     <span className="text-white/40 text-xs font-semibold">Price:</span>
                                     {pkg.discountPrice ? (
                                       <>
-                                        <span className="text-white/45 text-sm line-through">${pkg.price}</span>
-                                        <span className="text-emerald text-base font-bold">${pkg.discountPrice}</span>
+                                        <span className="text-white/45 text-sm line-through">{activePackageType === 'outbound' ? 'LKR ' : '$'}{pkg.price}</span>
+                                        <span className="text-emerald text-base font-bold">{activePackageType === 'outbound' ? 'LKR ' : '$'}{pkg.discountPrice}</span>
                                       </>
                                     ) : (
-                                      <span className="text-emerald text-base font-bold">${pkg.price}</span>
+                                      <span className="text-emerald text-base font-bold">{activePackageType === 'outbound' ? 'LKR ' : '$'}{pkg.price}</span>
                                     )}
                                   </div>
                                 </div>
@@ -2432,6 +3064,40 @@ export default function AdminDashboard() {
                               </>
                             )}
                           </button>
+                        </div>
+
+                        {/* Default Settings Toggle */}
+                        <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl mb-4">
+                          <div>
+                            <h4 className="text-white font-bold text-sm">Enable default package details</h4>
+                            <p className="text-white/50 text-xs mt-0.5">If checked, the frontend will use the standard hardcoded package details.</p>
+                          </div>
+                          <label className="relative inline-flex items-center cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={editingPackage.useDefault ?? false}
+                              onChange={(e) => setEditingPackage({ ...editingPackage, useDefault: e.target.checked })}
+                              className="sr-only peer"
+                            />
+                            <div className="w-11 h-6 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#4A9B7F]"></div>
+                          </label>
+                        </div>
+
+                        {/* Show Price Toggle */}
+                        <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl mb-6">
+                          <div>
+                            <h4 className="text-white font-bold text-sm">Show Price on Frontend</h4>
+                            <p className="text-white/50 text-xs mt-0.5">If disabled, the standard and discount prices will be hidden from users.</p>
+                          </div>
+                          <label className="relative inline-flex items-center cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={editingPackage.showPrice ?? true}
+                              onChange={(e) => setEditingPackage({ ...editingPackage, showPrice: e.target.checked })}
+                              className="sr-only peer"
+                            />
+                            <div className="w-11 h-6 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#4A9B7F]"></div>
+                          </label>
                         </div>
 
                         {/* Inner Tabs Selector */}
@@ -2732,6 +3398,25 @@ export default function AdminDashboard() {
                         {/* Tab Content 3: Detailed Itinerary */}
                         {activeFormTab === 'itinerary' && (
                           <div className="space-y-6">
+                            {/* Toggle for disabling default itinerary images */}
+                            <div className="flex items-center justify-between bg-white/[0.02] border border-white/10 rounded-2xl p-4 mb-4">
+                              <div>
+                                <label className="block text-sm font-semibold text-white">Disable Default Itinerary Images</label>
+                                <p className="text-xs text-white/50 mt-0.5">When checked, default part header images are hidden and custom day-specific images are shown in the frontend itinerary.</p>
+                              </div>
+                              <input
+                                type="checkbox"
+                                checked={editingPackage.disableDefaultItineraryImages || false}
+                                onChange={(e) => {
+                                  setEditingPackage({
+                                    ...editingPackage,
+                                    disableDefaultItineraryImages: e.target.checked
+                                  });
+                                }}
+                                className="w-4 h-4 rounded border-white/10 text-emerald bg-white/5 focus:ring-emerald focus:ring-offset-obsidian cursor-pointer"
+                              />
+                            </div>
+
                             <div className="flex justify-between items-center border-b border-white/10 pb-4">
                               <h4 className="text-white font-bold font-serif text-lg">Itinerary Parts</h4>
                               <button
@@ -2971,6 +3656,129 @@ export default function AdminDashboard() {
                                                   required
                                                 />
                                               </div>
+
+                                              {/* Day Photo Gallery Editor */}
+                                              <div className="space-y-3 pt-2 border-t border-white/5">
+                                                <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50">
+                                                  Day-Specific Photo Gallery (URLs / Files)
+                                                </label>
+
+                                                {/* Thumbnail Previews */}
+                                                {(dayItem.images || []).length > 0 && (
+                                                  <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
+                                                    {(dayItem.images || []).map((imgUrl, imgIndex) => (
+                                                      <div key={imgIndex} className="relative aspect-video rounded-xl bg-white/5 border border-white/10 overflow-hidden group">
+                                                        <img
+                                                          src={imgUrl}
+                                                          alt={`Day ${dayIndex + 1} Image ${imgIndex + 1}`}
+                                                          className="object-cover w-full h-full"
+                                                        />
+                                                        <button
+                                                          type="button"
+                                                          onClick={() => {
+                                                            const parts = [...(editingPackage.itinerary || [])];
+                                                            const days = [...parts[partIndex].days];
+                                                            const images = [...(days[dayIndex].images || [])];
+                                                            images.splice(imgIndex, 1);
+                                                            days[dayIndex] = { ...days[dayIndex], images };
+                                                            parts[partIndex] = { ...parts[partIndex], days };
+                                                            setEditingPackage({ ...editingPackage, itinerary: parts });
+                                                          }}
+                                                          className="absolute top-1.5 right-1.5 p-1 bg-black/60 rounded-full text-red-400 hover:text-red-300 opacity-0 group-hover:opacity-100 transition-opacity duration-200 cursor-pointer"
+                                                          title="Remove Image"
+                                                        >
+                                                          <X className="w-3.5 h-3.5" />
+                                                        </button>
+                                                      </div>
+                                                    ))}
+                                                  </div>
+                                                )}
+
+                                                {/* Add URL / Upload File Controls */}
+                                                <div className="flex flex-col sm:flex-row gap-3">
+                                                  {/* File Upload Input */}
+                                                  <div>
+                                                    <input
+                                                      type="file"
+                                                      onChange={async (e) => {
+                                                        const files = e.target.files;
+                                                        if (!files || files.length === 0) return;
+                                                        setUploading(true);
+                                                        try {
+                                                          const url = await uploadImageFile(files[0]);
+                                                          const parts = [...(editingPackage.itinerary || [])];
+                                                          const days = [...parts[partIndex].days];
+                                                          const images = [...(days[dayIndex].images || []), url];
+                                                          days[dayIndex] = { ...days[dayIndex], images };
+                                                          parts[partIndex] = { ...parts[partIndex], days };
+                                                          setEditingPackage({ ...editingPackage, itinerary: parts });
+                                                          showFeedback('success', 'Day photo uploaded successfully!');
+                                                        } catch (err) {
+                                                          console.error(err);
+                                                          showFeedback('error', 'Failed to upload day photo.');
+                                                        } finally {
+                                                          setUploading(false);
+                                                        }
+                                                      }}
+                                                      className="hidden"
+                                                      id={`day-img-input-${partIndex}-${dayIndex}`}
+                                                      accept="image/*"
+                                                    />
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => document.getElementById(`day-img-input-${partIndex}-${dayIndex}`)?.click()}
+                                                      className="w-full sm:w-auto px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-wider text-white transition-all whitespace-nowrap cursor-pointer"
+                                                    >
+                                                      Upload Photo
+                                                    </button>
+                                                  </div>
+
+                                                  {/* Image URL input */}
+                                                  <div className="flex-1 flex gap-2">
+                                                    <input
+                                                      type="text"
+                                                      placeholder="Or enter image URL and click Add..."
+                                                      id={`day-img-url-input-${partIndex}-${dayIndex}`}
+                                                      onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') {
+                                                          e.preventDefault();
+                                                          const inputEl = e.currentTarget;
+                                                          const value = inputEl.value.trim();
+                                                          if (value) {
+                                                            const parts = [...(editingPackage.itinerary || [])];
+                                                            const days = [...parts[partIndex].days];
+                                                            const images = [...(days[dayIndex].images || []), value];
+                                                            days[dayIndex] = { ...days[dayIndex], images };
+                                                            parts[partIndex] = { ...parts[partIndex], days };
+                                                            setEditingPackage({ ...editingPackage, itinerary: parts });
+                                                            inputEl.value = '';
+                                                          }
+                                                        }
+                                                      }}
+                                                      className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald font-semibold"
+                                                    />
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => {
+                                                        const inputEl = document.getElementById(`day-img-url-input-${partIndex}-${dayIndex}`) as HTMLInputElement;
+                                                        const value = inputEl?.value.trim();
+                                                        if (value) {
+                                                          const parts = [...(editingPackage.itinerary || [])];
+                                                          const days = [...parts[partIndex].days];
+                                                          const images = [...(days[dayIndex].images || []), value];
+                                                          days[dayIndex] = { ...days[dayIndex], images };
+                                                          parts[partIndex] = { ...parts[partIndex], days };
+                                                          setEditingPackage({ ...editingPackage, itinerary: parts });
+                                                          inputEl.value = '';
+                                                        }
+                                                      }}
+                                                      className="px-4 py-2 bg-[#4A9B7F]/10 hover:bg-[#4A9B7F]/20 border border-[#4A9B7F]/20 text-[#4A9B7F] rounded-xl text-xs font-bold uppercase transition-all cursor-pointer whitespace-nowrap"
+                                                    >
+                                                      Add URL
+                                                    </button>
+                                                  </div>
+                                                </div>
+                                              </div>
                                             </div>
                                           ))}
                                         </div>
@@ -3100,9 +3908,440 @@ export default function AdminDashboard() {
                       </form>
                     )}
                   </div>
+                ) : selectedMenu === 'inbound-packages' ? (
+                  /* Inbound Packages Display Panel */
+                  <div className="space-y-6">
+                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2">
+                      <div>
+                        <h3 className="text-white font-serif font-bold text-2xl">Inbound Tour Packages</h3>
+                        <p className="text-white/50 text-xs mt-1">
+                          Client-provided inbound tour packages — {dummyInboundTours.length} packages loaded from inbound-details.md
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setLoading(true);
+                          try {
+                            for (const tour of dummyInboundTours) {
+                              const docRef = doc(db, 'packages', 'inbound', 'tours', tour.id);
+                              await setDoc(docRef, tour);
+                            }
+                            showFeedback('success', `${dummyInboundTours.length} inbound packages pushed to Firestore successfully!`);
+                          } catch (err: any) {
+                            console.error(err);
+                            showFeedback('error', 'Failed to push packages to Firestore.');
+                          } finally {
+                            setLoading(false);
+                          }
+                        }}
+                        className="flex items-center gap-2 px-5 py-2.5 bg-emerald hover:bg-emerald/80 text-white rounded-full font-bold text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald/20"
+                      >
+                        <Upload className="w-4 h-4" />
+                        Push to Firestore
+                      </button>
+                    </div>
+
+                    {/* Tour Cards Grid */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      {dummyInboundTours.map((tour) => (
+                        <div
+                          key={tour.id}
+                          className="bg-white/[0.02] border border-white/10 rounded-3xl overflow-hidden hover:border-white/20 transition-all group"
+                        >
+                          {/* Image Header */}
+                          <div className="relative h-48 overflow-hidden">
+                            <div
+                              className="absolute inset-0 bg-cover bg-center group-hover:scale-105 transition-transform duration-500"
+                              style={{ backgroundImage: `url(${tour.image})` }}
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a1a] via-[#0a0a1a]/40 to-transparent" />
+                            <div className="absolute top-3 left-3 flex gap-2 flex-wrap">
+                              <span className="bg-emerald/90 text-white text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full">
+                                {tour.category}
+                              </span>
+                              <span className="bg-black/60 backdrop-blur-md text-white/80 text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full border border-white/10">
+                                {tour.tourType}
+                              </span>
+                            </div>
+                            <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between">
+                              <div>
+                                <p className="text-emerald text-[10px] font-bold uppercase tracking-widest mb-0.5">{tour.duration}</p>
+                                <h4 className="font-serif text-white font-bold text-xl leading-tight">{tour.title}</h4>
+                              </div>
+                              <div className="text-right">
+                                <p className="text-white/50 text-[10px]">from</p>
+                                <p className="text-emerald font-bold text-lg">${tour.price}</p>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Card Body */}
+                          <div className="p-5 space-y-4">
+                            <p className="text-white/70 text-sm leading-relaxed">{tour.description}</p>
+
+                            {/* Key Destinations */}
+                            {tour.keyDestinations && tour.keyDestinations.length > 0 && (
+                              <div>
+                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Key Destinations</p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {tour.keyDestinations.map((dest) => (
+                                    <span
+                                      key={dest}
+                                      className="bg-white/5 border border-white/10 text-white/70 text-[10px] font-semibold px-2.5 py-1 rounded-full"
+                                    >
+                                      {dest}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Highlights */}
+                            {tour.highlights && tour.highlights.length > 0 && (
+                              <div>
+                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Highlights</p>
+                                <ul className="space-y-1">
+                                  {tour.highlights.slice(0, 4).map((h) => (
+                                    <li key={h} className="flex items-start gap-2 text-white/60 text-xs">
+                                      <CheckCircle className="w-3.5 h-3.5 text-emerald shrink-0 mt-0.5" />
+                                      {h}
+                                    </li>
+                                  ))}
+                                  {tour.highlights.length > 4 && (
+                                    <li className="text-white/30 text-xs pl-5">+{tour.highlights.length - 4} more highlights...</li>
+                                  )}
+                                </ul>
+                              </div>
+                            )}
+
+                            {/* Itinerary Summary */}
+                            {tour.itinerary && tour.itinerary.length > 0 && (
+                              <div>
+                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">
+                                  Itinerary — {tour.itinerary.length} Part{tour.itinerary.length > 1 ? 's' : ''}
+                                </p>
+                                <div className="space-y-1.5">
+                                  {tour.itinerary.map((part, pi) => (
+                                    <div key={pi} className="flex items-start gap-2">
+                                      <span className="bg-emerald/20 text-emerald text-[9px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0 mt-0.5">
+                                        P{pi + 1}
+                                      </span>
+                                      <div>
+                                        <p className="text-white/70 text-[10px] font-semibold leading-tight">{part.title}</p>
+                                        <p className="text-white/35 text-[10px]">{part.days.length} day{part.days.length > 1 ? 's' : ''}</p>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Includes / Excludes */}
+                            <div className="grid grid-cols-2 gap-3 border-t border-white/5 pt-4">
+                              <div>
+                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Includes</p>
+                                <ul className="space-y-1">
+                                  {(tour.includes || []).slice(0, 3).map((inc, i) => (
+                                    <li key={i} className="flex items-start gap-1.5 text-[10px] text-white/50">
+                                      <CheckCircle className="w-3 h-3 text-emerald shrink-0 mt-0.5" />
+                                      {inc.split(':')[0]}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                              <div>
+                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Excludes</p>
+                                <ul className="space-y-1">
+                                  {(tour.excludes || []).slice(0, 3).map((exc, i) => (
+                                    <li key={i} className="flex items-start gap-1.5 text-[10px] text-white/50">
+                                      <X className="w-3 h-3 text-red-400 shrink-0 mt-0.5" />
+                                      {exc}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            </div>
+
+                            {/* Wildlife / Attractions */}
+                            {tour.wildlife && tour.wildlife.length > 0 && (
+                              <div className="border-t border-white/5 pt-4">
+                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Attractions & Highlights</p>
+                                <div className="flex gap-2">
+                                  {tour.wildlife.map((w) => (
+                                    <div key={w.name} className="relative flex-1 aspect-square rounded-xl overflow-hidden min-w-0">
+                                      <div
+                                        className="absolute inset-0 bg-cover bg-center"
+                                        style={{ backgroundImage: `url(${w.image})` }}
+                                      />
+                                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent" />
+                                      <p className="absolute bottom-1 left-1 right-1 text-white text-[8px] font-bold leading-tight text-center">
+                                        {w.name}
+                                      </p>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Package ID Badge */}
+                            <div className="border-t border-white/5 pt-3 flex items-center justify-between">
+                              <span className="text-white/25 text-[10px] font-mono">ID: {tour.id}</span>
+                              <span
+                                className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full"
+                                style={{ backgroundColor: `${tour.color}22`, color: tour.color, border: `1px solid ${tour.color}44` }}
+                              >
+                                {tour.tourMood}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Info Notice */}
+                    <div className="bg-emerald/5 border border-emerald/20 rounded-2xl p-5 flex items-start gap-4">
+                      <Sparkles className="w-5 h-5 text-emerald shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-emerald font-bold text-sm mb-1">About These Packages</p>
+                        <p className="text-white/60 text-xs leading-relaxed">
+                          These {dummyInboundTours.length} inbound packages are sourced from the client-provided
+                          <span className="text-white/80 font-semibold"> inbound-details.md</span> file and stored in{' '}
+                          <span className="text-white/80 font-semibold">lib/dummy_inbound_data.ts</span>. They are automatically
+                          merged with the existing wildlife inbound tours and displayed on the website's tours section. 
+                          Use the <span className="text-emerald font-bold">Push to Firestore</span> button above to save them
+                          to the database for full admin management via the <span className="text-white/80 font-semibold">Tour Packages</span> section.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ) : selectedMenu === 'outbound-packages' ? (
+                  /* Outbound Packages Display Panel */
+                  <div className="space-y-6">
+                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2">
+                      <div>
+                        <h3 className="text-white font-serif font-bold text-2xl">Outbound Tour Packages</h3>
+                        <p className="text-white/50 text-xs mt-1">
+                          Client-provided outbound tour packages — {dummyOutboundTours.length} packages loaded from outbound-details.md
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setLoading(true);
+                          try {
+                            for (const tour of dummyOutboundTours) {
+                              const docRef = doc(db, 'packages', 'outbound', 'tours', tour.id);
+                              await setDoc(docRef, tour);
+                            }
+                            showFeedback('success', `${dummyOutboundTours.length} outbound packages pushed to Firestore successfully!`);
+                          } catch (err: any) {
+                            console.error(err);
+                            showFeedback('error', 'Failed to push packages to Firestore.');
+                          } finally {
+                            setLoading(false);
+                          }
+                        }}
+                        className="flex items-center gap-2 px-5 py-2.5 bg-emerald hover:bg-emerald/80 text-white rounded-full font-bold text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald/20"
+                      >
+                        <Upload className="w-4 h-4" />
+                        Push to Firestore
+                      </button>
+                    </div>
+
+                    {/* Tour Cards Grid */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      {dummyOutboundTours.map((tour) => (
+                        <div
+                          key={tour.id}
+                          className="bg-white/[0.02] border border-white/10 rounded-3xl overflow-hidden hover:border-white/20 transition-all group"
+                        >
+                          {/* Image Header */}
+                          <div className="relative h-48 overflow-hidden">
+                            <div
+                              className="absolute inset-0 bg-cover bg-center group-hover:scale-105 transition-transform duration-500"
+                              style={{ backgroundImage: `url(${tour.image})` }}
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a1a] via-[#0a0a1a]/40 to-transparent" />
+                            <div className="absolute top-3 left-3 flex gap-2 flex-wrap">
+                              <span className="bg-emerald/90 text-white text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full">
+                                {tour.category}
+                              </span>
+                              <span className="bg-black/60 backdrop-blur-md text-white/80 text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full border border-white/10">
+                                {tour.tourType}
+                              </span>
+                            </div>
+                            <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between">
+                              <div>
+                                <p className="text-emerald text-[10px] font-bold uppercase tracking-widest mb-0.5">{tour.duration}</p>
+                                <h4 className="font-serif text-white font-bold text-xl leading-tight">{tour.title}</h4>
+                              </div>
+                              <div className="text-right">
+                                <p className="text-white/50 text-[10px]">from</p>
+                                <p className="text-emerald font-bold text-lg">LKR {tour.price?.toLocaleString() || tour.price}</p>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Card Body */}
+                          <div className="p-5 space-y-4">
+                            <p className="text-white/70 text-sm leading-relaxed">{tour.description}</p>
+
+                            {/* Key Destinations */}
+                            {tour.keyDestinations && tour.keyDestinations.length > 0 && (
+                              <div>
+                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Key Destinations</p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {tour.keyDestinations.map((dest) => (
+                                    <span
+                                      key={dest}
+                                      className="bg-white/5 border border-white/10 text-white/70 text-[10px] font-semibold px-2.5 py-1 rounded-full"
+                                    >
+                                      {dest}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Highlights */}
+                            {tour.highlights && tour.highlights.length > 0 && (
+                              <div>
+                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Highlights</p>
+                                <ul className="space-y-1">
+                                  {tour.highlights.slice(0, 4).map((h) => (
+                                    <li key={h} className="flex items-start gap-2 text-white/60 text-xs">
+                                      <CheckCircle className="w-3.5 h-3.5 text-emerald shrink-0 mt-0.5" />
+                                      {h}
+                                    </li>
+                                  ))}
+                                  {tour.highlights.length > 4 && (
+                                    <li className="text-white/30 text-xs pl-5">+{tour.highlights.length - 4} more highlights...</li>
+                                  )}
+                                </ul>
+                              </div>
+                            )}
+
+                            {/* Itinerary Summary */}
+                            {tour.itinerary && tour.itinerary.length > 0 && (
+                              <div>
+                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">
+                                  Itinerary — {tour.itinerary.length} Part{tour.itinerary.length > 1 ? 's' : ''}
+                                </p>
+                                <div className="space-y-1.5">
+                                  {tour.itinerary.map((part, pi) => (
+                                    <div key={pi} className="flex items-start gap-2">
+                                      <span className="bg-emerald/20 text-emerald text-[9px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0 mt-0.5">
+                                        P{pi + 1}
+                                      </span>
+                                      <div>
+                                        <p className="text-white/70 text-[10px] font-semibold leading-tight">{part.title}</p>
+                                        <p className="text-white/35 text-[10px]">{part.days.length} day{part.days.length > 1 ? 's' : ''}</p>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Includes / Excludes */}
+                            <div className="grid grid-cols-2 gap-3 border-t border-white/5 pt-4">
+                              <div>
+                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Includes</p>
+                                <ul className="space-y-1">
+                                  {(tour.includes || []).slice(0, 3).map((inc, i) => (
+                                    <li key={i} className="flex items-start gap-1.5 text-[10px] text-white/50">
+                                      <CheckCircle className="w-3 h-3 text-emerald shrink-0 mt-0.5" />
+                                      {inc.split(':')[0]}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                              <div>
+                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Excludes</p>
+                                <ul className="space-y-1">
+                                  {(tour.excludes || []).slice(0, 3).map((exc, i) => (
+                                    <li key={i} className="flex items-start gap-1.5 text-[10px] text-white/50">
+                                      <X className="w-3 h-3 text-red-400 shrink-0 mt-0.5" />
+                                      {exc}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            </div>
+
+                            {/* Package ID Badge */}
+                            <div className="border-t border-white/5 pt-3 flex items-center justify-between">
+                              <span className="text-white/25 text-[10px] font-mono">ID: {tour.id}</span>
+                              <span
+                                className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full"
+                                style={{ backgroundColor: `${tour.color}22`, color: tour.color, border: `1px solid ${tour.color}44` }}
+                              >
+                                {tour.tourMood}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Info Notice */}
+                    <div className="bg-emerald/5 border border-emerald/20 rounded-2xl p-5 flex items-start gap-4">
+                      <Sparkles className="w-5 h-5 text-emerald shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-emerald font-bold text-sm mb-1">About These Packages</p>
+                        <p className="text-white/60 text-xs leading-relaxed">
+                          These {dummyOutboundTours.length} outbound packages are sourced from the client-provided
+                          <span className="text-white/80 font-semibold"> outbound-details.md</span> file and stored in{' '}
+                          <span className="text-white/80 font-semibold">lib/dummy_outbound_data.ts</span>. They are automatically
+                          merged with the existing outbound tours and displayed on the website's tours section. 
+                          Use the <span className="text-emerald font-bold">Push to Firestore</span> button above to save them
+                          to the database for full admin management via the <span className="text-white/80 font-semibold">Tour Packages</span> section.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
                 ) : (
                   /* Hero Form */
                   <div className="space-y-8">
+                    {/* Default Hero Type Selection */}
+                    <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl">
+                      <div>
+                        <h3 className="font-bold text-sm">Default Hero View</h3>
+                        <p className="text-white/50 text-xs mt-0.5">
+                          Select which section should load first when users visit the website
+                        </p>
+                      </div>
+                      <div className="flex bg-black/40 rounded-full p-1 border border-white/10">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setDefaultHero('inbound');
+                            await setDoc(doc(db, 'hero_settings', 'global'), { defaultType: 'inbound' }, { merge: true });
+                            showFeedback('success', 'Default hero set to Inbound');
+                          }}
+                          className={`px-4 py-1.5 rounded-full text-xs font-bold uppercase transition-all ${
+                            defaultHero === 'inbound' ? 'bg-[#4A9B7F] text-white' : 'text-white/50 hover:text-white'
+                          }`}
+                        >
+                          Inbound
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setDefaultHero('outbound');
+                            await setDoc(doc(db, 'hero_settings', 'global'), { defaultType: 'outbound' }, { merge: true });
+                            showFeedback('success', 'Default hero set to Outbound');
+                          }}
+                          className={`px-4 py-1.5 rounded-full text-xs font-bold uppercase transition-all ${
+                            defaultHero === 'outbound' ? 'bg-[#E07B45] text-white' : 'text-white/50 hover:text-white'
+                          }`}
+                        >
+                          Outbound
+                        </button>
+                      </div>
+                    </div>
+
                     {/* Default Toggle Section */}
                     <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl">
                       <div>

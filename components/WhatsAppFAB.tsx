@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 
 export default function WhatsAppFAB() {
   const pathname = usePathname();
-  const whatsappNumber = "+94717922356";
+  const whatsappNumber = "+94715558888";
   const message = encodeURIComponent("Hello, I'm interested in your tours and would like more information.");
 
   if (pathname?.startsWith('/admin-traelquest86')) return null;

@@ -14,7 +14,7 @@ import FlightBookingForm from './FlightBookingForm';
 
 // ── Sub-component: Tour Carousel ─────────────────────────────────────────────
 
-function TourCarousel({ tourList, accentColor }: { tourList: Tour[]; accentColor: string }) {
+function TourCarousel({ tourList, accentColor, isInbound }: { tourList: Tour[]; accentColor: string; isInbound?: boolean }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const router = useRouter();
 
@@ -29,11 +29,11 @@ function TourCarousel({ tourList, accentColor }: { tourList: Tour[]; accentColor
   const handleNext = () => setActiveIndex((p) => (p + 1) % tourList.length);
   const handlePrev = () => setActiveIndex((p) => (p - 1 + tourList.length) % tourList.length);
 
-  const prevIndex   = (activeIndex - 1 + tourList.length) % tourList.length;
-  const nextIndex   = (activeIndex + 1) % tourList.length;
-  const activeTour  = tourList[activeIndex];
-  const prevTour    = tourList[prevIndex];
-  const nextTour    = tourList[nextIndex];
+  const prevIndex = (activeIndex - 1 + tourList.length) % tourList.length;
+  const nextIndex = (activeIndex + 1) % tourList.length;
+  const activeTour = tourList[activeIndex];
+  const prevTour = tourList[prevIndex];
+  const nextTour = tourList[nextIndex];
 
   return (
     <div className="relative w-full">
@@ -90,7 +90,7 @@ function TourCarousel({ tourList, accentColor }: { tourList: Tour[]; accentColor
             <motion.div
               key={activeTour.id}
               initial={{ scale: 1.08, opacity: 0 }}
-              animate={{ scale: 1.0,  opacity: 1 }}
+              animate={{ scale: 1.0, opacity: 1 }}
               exit={{ opacity: 0, scale: 1.05 }}
               transition={{ duration: 1.0, ease: 'easeOut' }}
               className="absolute inset-0 bg-cover bg-center"
@@ -99,7 +99,7 @@ function TourCarousel({ tourList, accentColor }: { tourList: Tour[]; accentColor
           </AnimatePresence>
 
           {/* Gradient overlay */}
-          <div className="absolute inset-x-0 bottom-0 h-[60%] bg-gradient-to-t from-black/90 via-black/60 to-transparent z-10 pointer-events-none" />
+          <div className="absolute inset-x-0 bottom-0 h-[60%] bg-gradient-to-t from-white via-white/80 to-transparent z-10 pointer-events-none" />
 
           {/* Category badge */}
           <div className="absolute top-5 left-5 z-20">
@@ -121,24 +121,26 @@ function TourCarousel({ tourList, accentColor }: { tourList: Tour[]; accentColor
               transition={{ duration: 0.45 }}
               className="absolute inset-0 p-6 flex flex-col justify-end z-20"
             >
-              <h3 className="font-serif text-3xl md:text-4xl font-bold text-white mb-1 text-center drop-shadow-md">
+              <h3 className="font-serif text-3xl md:text-4xl font-bold text-[#003580] mb-1 text-center">
                 {activeTour.title}
               </h3>
-              <p className="text-white/65 text-sm mb-5 text-center">{activeTour.description}</p>
+              <p className="text-[#003580]/90 font-medium text-sm mb-5 text-center">{activeTour.description}</p>
 
               <div className="flex items-center justify-between mb-5 px-2">
-                <div className="flex items-center gap-2 text-white/75 text-sm font-medium">
+                <div className="flex items-center gap-2 text-[#003580]/80 font-semibold text-sm">
                   <Clock className="w-4 h-4" style={{ color: activeTour.color }} />
                   <span>{activeTour.duration}</span>
                 </div>
-                <div className="text-white font-bold text-xl drop-shadow-md">
-                  ${activeTour.price.toLocaleString()}
-                </div>
+                {activeTour.showPrice !== false && (
+                  <div className="text-[#FF3B30] font-bold text-xl">
+                    {isInbound ? '$' : 'LKR '}{activeTour.price.toLocaleString()}
+                  </div>
+                )}
               </div>
 
               <button
                 onClick={() => router.push(`/tours/${activeTour.id}`)}
-                className="w-full bg-transparent border border-white/40 hover:bg-white text-white hover:text-black px-6 py-3.5 rounded-full text-xs font-bold tracking-widest transition-all duration-300 flex items-center justify-center gap-2 group"
+                className="w-full bg-[#FF3B30] hover:bg-[#e6352b] text-white px-6 py-3.5 rounded-full text-xs font-bold tracking-widest transition-all duration-300 flex items-center justify-center gap-2 group shadow-[0_10px_20px_rgba(255,59,48,0.3)]"
               >
                 EXPLORE TOUR
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform duration-300" />
@@ -205,16 +207,16 @@ export default function ToursSection() {
   const isVisa = tourType === 'visa';
   const isFlights = tourType === 'flights';
 
-  const displayTitle = isVisa 
-    ? t.visaTitle 
-    : isFlights 
-      ? t.flightsTitle 
+  const displayTitle = isVisa
+    ? t.visaTitle
+    : isFlights
+      ? t.flightsTitle
       : t.title;
 
-  const displaySubtitle = isVisa 
-    ? t.visaSubtitle 
-    : isFlights 
-      ? t.flightsSubtitle 
+  const displaySubtitle = isVisa
+    ? t.visaSubtitle
+    : isFlights
+      ? t.flightsSubtitle
       : t.subtitle;
 
   return (
@@ -229,10 +231,10 @@ export default function ToursSection() {
           transition={{ duration: 0.6 }}
           className="text-center mb-10"
         >
-          <p className="text-white/95 text-xs tracking-[0.3em] uppercase mb-4 transition-all duration-300" style={{ color: isVisa ? 'var(--accent)' : 'white' }}>
+          <p className="text-[#0b57d0] font-bold text-xs tracking-[0.3em] uppercase mb-4 transition-all duration-300">
             {displaySubtitle}
           </p>
-          <h2 className="font-serif text-5xl md:text-6xl font-bold text-white transition-all duration-300">
+          <h2 className="font-serif text-5xl md:text-6xl font-bold text-[#FF3B30] transition-all duration-300">
             {displayTitle}
           </h2>
         </motion.div>
@@ -243,73 +245,69 @@ export default function ToursSection() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.5, delay: 0.15 }}
-          className="flex justify-center mb-14"
+          className="flex justify-center mb-14 px-2 sm:px-0"
         >
-          <div className="relative flex items-center bg-white/5 backdrop-blur-xl border border-white/10 rounded-full p-1.5 shadow-[0_4px_30px_rgba(0,0,0,0.25)] w-full max-w-2xl">
+          <div className="relative flex items-center bg-gray-100 border border-gray-200 rounded-full p-1.5 shadow-md w-full max-w-2xl">
 
             {/* Sliding pill background */}
             <motion.div
               className="absolute top-1.5 bottom-1.5 rounded-full"
               animate={{
-                left: isInbound 
-                  ? '6px' 
-                  : isOutbound 
-                    ? 'calc(25% + 2px)' 
-                    : isVisa 
-                      ? 'calc(50% + 2px)' 
+                left: isInbound
+                  ? '6px'
+                  : isOutbound
+                    ? 'calc(25% + 2px)'
+                    : isVisa
+                      ? 'calc(50% + 2px)'
                       : 'calc(75% + 2px)',
                 width: 'calc(25% - 8px)',
               }}
               transition={{ type: 'spring', stiffness: 380, damping: 34 }}
-              style={{ backgroundColor: 'white' }}
+              style={{ backgroundColor: '#FF3B30' }}
             />
 
             {/* Inbound button */}
             <button
               id="tours-toggle-inbound"
               onClick={() => setTourType('inbound')}
-              className={`relative z-10 flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-full text-xs font-bold tracking-[0.12em] uppercase transition-colors duration-300 ${
-                isInbound ? 'text-[#522367]' : 'text-white/50 hover:text-white/80'
-              }`}
+              className={`relative z-10 flex-1 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-1 sm:px-4 py-2 sm:py-3 rounded-full text-[8px] sm:text-xs font-bold tracking-wider sm:tracking-[0.12em] uppercase transition-colors duration-300 ${isInbound ? 'text-white' : 'text-gray-500 hover:text-gray-800'
+                }`}
             >
-              <TreePine className="w-3.5 h-3.5" />
-              <span>{language === 'en' ? 'INBOUND' : 'ස්වදේශීය'}</span>
+              <TreePine className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span className="truncate">{language === 'en' ? 'INBOUND' : 'ස්වදේශීය'}</span>
             </button>
 
             {/* Outbound button */}
             <button
               id="tours-toggle-outbound"
               onClick={() => setTourType('outbound')}
-              className={`relative z-10 flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-full text-xs font-bold tracking-[0.12em] uppercase transition-colors duration-300 ${
-                isOutbound ? 'text-[#522367]' : 'text-white/50 hover:text-white/80'
-              }`}
+              className={`relative z-10 flex-1 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-1 sm:px-4 py-2 sm:py-3 rounded-full text-[8px] sm:text-xs font-bold tracking-wider sm:tracking-[0.12em] uppercase transition-colors duration-300 ${isOutbound ? 'text-white' : 'text-gray-500 hover:text-gray-800'
+                }`}
             >
-              <Globe className="w-3.5 h-3.5" />
-              <span>{language === 'en' ? 'OUTBOUND' : 'විදේශීය'}</span>
+              <Globe className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span className="truncate">{language === 'en' ? 'OUTBOUND' : 'විදේශීය'}</span>
             </button>
 
             {/* Visa button */}
             <button
               id="tours-toggle-visa"
               onClick={() => setTourType('visa')}
-              className={`relative z-10 flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-full text-xs font-bold tracking-[0.12em] uppercase transition-colors duration-300 ${
-                isVisa ? 'text-[#522367]' : 'text-white/50 hover:text-white/80'
-              }`}
+              className={`relative z-10 flex-1 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-1 sm:px-4 py-2 sm:py-3 rounded-full text-[8px] sm:text-xs font-bold tracking-wider sm:tracking-[0.12em] uppercase transition-colors duration-300 ${isVisa ? 'text-white' : 'text-gray-500 hover:text-gray-800'
+                }`}
             >
-              <FileCheck className="w-3.5 h-3.5" />
-              <span>{language === 'en' ? 'VISA' : 'වීසා'}</span>
+              <FileCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span className="truncate">{language === 'en' ? 'VISA' : 'වීසා'}</span>
             </button>
 
             {/* Flights button */}
             <button
               id="tours-toggle-flights"
               onClick={() => setTourType('flights')}
-              className={`relative z-10 flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-full text-xs font-bold tracking-[0.12em] uppercase transition-colors duration-300 ${
-                isFlights ? 'text-[#522367]' : 'text-white/50 hover:text-white/80'
-              }`}
+              className={`relative z-10 flex-1 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-1 sm:px-4 py-2 sm:py-3 rounded-full text-[8px] sm:text-xs font-bold tracking-wider sm:tracking-[0.12em] uppercase transition-colors duration-300 ${isFlights ? 'text-white' : 'text-gray-500 hover:text-gray-800'
+                }`}
             >
-              <Plane className="w-3.5 h-3.5" />
-              <span>{language === 'en' ? 'FLIGHTS' : 'ගුවන්'}</span>
+              <Plane className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span className="truncate">{language === 'en' ? 'FLIGHTS' : 'ගුවන්'}</span>
             </button>
           </div>
         </motion.div>
@@ -330,7 +328,7 @@ export default function ToursSection() {
             ) : (
               <>
                 {/* Sub-label */}
-                <p className="text-center text-white/40 text-xs tracking-[0.25em] uppercase mb-10">
+                <p className="text-center text-gray-500 font-bold text-xs tracking-[0.25em] uppercase mb-10">
                   {isInbound
                     ? '— SRI LANKA WILDLIFE & NATURE TOURS —'
                     : '— WORLD-CLASS INTERNATIONAL DESTINATIONS —'}
@@ -339,6 +337,7 @@ export default function ToursSection() {
                 <TourCarousel
                   tourList={isInbound ? inboundTours : outboundTours}
                   accentColor="var(--accent)"
+                  isInbound={isInbound}
                 />
               </>
             )}
