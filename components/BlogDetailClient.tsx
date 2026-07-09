@@ -1,18 +1,89 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { doc, getDoc, collection, getDocs, limit, query } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
-import { Calendar, Clock, ArrowLeft, Share2, Copy, Check, ArrowRight } from 'lucide-react';
+import { Calendar, Clock, ArrowLeft, Share2, Copy, Check, ArrowRight, Loader2 } from 'lucide-react';
 import { blogPosts, BlogPost } from '@/lib/blogData';
 
 interface BlogDetailClientProps {
-  id: number;
+  id: string;
 }
 
 export default function BlogDetailClient({ id }: BlogDetailClientProps) {
   const [copied, setCopied] = useState(false);
-  const post = blogPosts.find((p) => p.id === id);
+  const [post, setPost] = useState<BlogPost | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [relatedPosts, setRelatedPosts] = useState<BlogPost[]>([]);
+
+  useEffect(() => {
+    async function loadPost() {
+      try {
+        // 1. Fetch Blog Config
+        const configRef = doc(db, 'blog_settings', 'config');
+        const configSnap = await getDoc(configRef);
+        const useDefault = configSnap.exists() ? (configSnap.data().useDefault ?? true) : true;
+
+        // 2. Find post
+        let foundPost: BlogPost | null = null;
+        
+        // Check hardcoded default posts first
+        if (useDefault) {
+          const defaultPost = blogPosts.find((p) => p.id.toString() === id);
+          if (defaultPost) {
+            foundPost = defaultPost;
+          }
+        }
+
+        // If not found in default, check Firestore
+        if (!foundPost) {
+          const docRef = doc(db, 'blogs', id);
+          const docSnap = await getDoc(docRef);
+          if (docSnap.exists()) {
+            foundPost = { id: docSnap.id, ...docSnap.data() } as unknown as BlogPost;
+          }
+        }
+
+        setPost(foundPost);
+
+        // 3. Load related posts
+        if (foundPost) {
+          let allPosts: BlogPost[] = [];
+          if (useDefault) {
+            allPosts = [...blogPosts];
+          }
+
+          // Fetch recent custom posts from Firestore
+          const customSnap = await getDocs(query(collection(db, 'blogs'), limit(5)));
+          const customPosts: BlogPost[] = [];
+          customSnap.forEach((doc) => {
+            if (doc.id !== id) {
+              customPosts.push({ id: doc.id, ...doc.data() } as unknown as BlogPost);
+            }
+          });
+
+          const combinedRelated = [...allPosts.filter(p => p.id.toString() !== id), ...customPosts].slice(0, 2);
+          setRelatedPosts(combinedRelated);
+        }
+      } catch (err) {
+        console.error('Error loading blog post:', err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadPost();
+  }, [id]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-obsidian flex flex-col items-center justify-center gap-4">
+        <Loader2 className="w-8 h-8 text-emerald animate-spin" />
+        <span className="text-white/60 text-sm">Loading article...</span>
+      </div>
+    );
+  }
 
   if (!post) {
     return (
@@ -26,9 +97,6 @@ export default function BlogDetailClient({ id }: BlogDetailClientProps) {
       </div>
     );
   }
-
-  // Get related posts (exclude current)
-  const relatedPosts = blogPosts.filter((p) => p.id !== post.id).slice(0, 2);
 
   const handleCopyLink = () => {
     if (typeof window !== 'undefined') {

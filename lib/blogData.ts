@@ -4,7 +4,7 @@ export interface BlogContentSection {
 }
 
 export interface BlogPost {
-  id: number;
+  id: number | string;
   title: string;
   excerpt: string;
   image: string;

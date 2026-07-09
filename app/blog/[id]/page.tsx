@@ -1,7 +1,7 @@
 import BlogDetailClient from '@/components/BlogDetailClient';
 import { blogPosts } from '@/lib/blogData';
 
-export const dynamicParams = false;
+export const dynamicParams = true;
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -15,5 +15,5 @@ export async function generateStaticParams() {
 
 export default async function Page({ params }: PageProps) {
   const { id } = await params;
-  return <BlogDetailClient id={parseInt(id, 10)} />;
+  return <BlogDetailClient id={id} />;
 }

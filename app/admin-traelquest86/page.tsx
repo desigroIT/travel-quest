@@ -10,15 +10,40 @@ import type { Tour } from '@/types';
 import {
   TreePine, Globe, Image as ImageIcon,
   Trash2, Upload, Loader2, Save,
-  CheckCircle, AlertCircle, Eye, User, Camera,
+  CheckCircle, AlertCircle, Eye, EyeOff, User, Camera,
   Plus, X, ChevronUp, ChevronDown, Edit, ListCollapse, Sparkles,
-  MessageSquare, Star, Clock, Mail, Calendar, Users, Phone
+  MessageSquare, Star, Clock, Mail, Calendar, Users, Phone,
+  BookOpen
 } from 'lucide-react';
 import Image from 'next/image';
 
 type TourType = 'inbound' | 'outbound';
-type ActiveTab = 'inbound' | 'outbound' | 'aboutme' | 'outboundbanner' | 'testimonials' | 'footer' | 'gallery' | 'packages' | 'inbound-packages' | 'outbound-packages' | 'messages' | 'tour-inquiries';
+type ActiveTab = 'inbound' | 'outbound' | 'aboutme' | 'outboundbanner' | 'testimonials' | 'footer' | 'gallery' | 'packages' | 'inbound-packages' | 'outbound-packages' | 'messages' | 'tour-inquiries' | 'blogs';
 type ImageTab = 'desktop' | 'mobile';
+
+interface BlogArticle {
+  id: string;
+  title: string;
+  excerpt: string;
+  image: string;
+  date: string;
+  category: string;
+  readTime: string;
+  author: {
+    name: string;
+    role: string;
+    avatar: string;
+  };
+  introduction: string;
+  content: {
+    type: 'paragraph' | 'heading' | 'quote' | 'list';
+    value: string | string[];
+  }[];
+}
+
+interface BlogConfig {
+  useDefault: boolean;
+}
 
 
 
@@ -447,6 +472,11 @@ export default function AdminDashboard() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
+  const [authSuccess, setAuthSuccess] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
 
   const [selectedMenu, setSelectedMenu] = useState<ActiveTab>('inbound');
 
@@ -469,7 +499,7 @@ export default function AdminDashboard() {
         id: doc.id,
         ...doc.data()
       })) as ContactMessage[];
-      
+
       // Sort by newest first
       msgsData.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       setMessages(msgsData);
@@ -501,7 +531,7 @@ export default function AdminDashboard() {
         id: doc.id,
         ...doc.data()
       })) as TourInquiry[];
-      
+
       inqData.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       setTourInquiries(inqData);
     } catch (error) {
@@ -515,7 +545,7 @@ export default function AdminDashboard() {
     try {
       const inqRef = doc(db, 'clientData', 'tour_inquiries', 'submissions', inquiryId);
       await setDoc(inqRef, { status: newStatus }, { merge: true });
-      setTourInquiries(tourInquiries.map(inq => 
+      setTourInquiries(tourInquiries.map(inq =>
         inq.id === inquiryId ? { ...inq, status: newStatus } : inq
       ));
     } catch (error) {
@@ -529,7 +559,7 @@ export default function AdminDashboard() {
       const msgRef = doc(db, 'clientData', 'contact_form', 'messages', messageId);
       await setDoc(msgRef, { readStatus: !currentStatus }, { merge: true });
       // Update local state
-      setMessages(messages.map(msg => 
+      setMessages(messages.map(msg =>
         msg.id === messageId ? { ...msg, readStatus: !currentStatus } : msg
       ));
     } catch (error) {
@@ -563,6 +593,14 @@ export default function AdminDashboard() {
   // Popup/Modal States for Gallery
   const [isGalleryModalOpen, setIsGalleryModalOpen] = useState(false);
   const [galleryEditItem, setGalleryEditItem] = useState<GalleryItem | null>(null);
+
+  // Blog Management States
+  const [blogConfig, setBlogConfig] = useState<BlogConfig>({ useDefault: true });
+  const [blogArticles, setBlogArticles] = useState<BlogArticle[]>([]);
+  const [isBlogModalOpen, setIsBlogModalOpen] = useState(false);
+  const [blogEditItem, setBlogEditItem] = useState<BlogArticle | null>(null);
+  const blogFileInputRef = useRef<HTMLInputElement>(null);
+  const authorAvatarFileInputRef = useRef<HTMLInputElement>(null);
 
   // Packages management states
   const [packagesList, setPackagesList] = useState<Tour[]>([]);
@@ -606,14 +644,72 @@ export default function AdminDashboard() {
     loadGlobalSettings();
   }, []);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const hashPassword = async (password: string) => {
+    const msgBuffer = new TextEncoder().encode(password);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+  };
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (username === 'admin@travelquest56.com' && password === 'TravelQuest1998@') {
-      localStorage.setItem('admin_authenticated', 'true');
-      setIsAuthenticated(true);
-      setAuthError('');
-    } else {
-      setAuthError('Invalid username or password.');
+    setAuthError('');
+    setAuthSuccess('');
+
+    try {
+      const credRef = doc(db, 'adminUser', 'credentials');
+      let docSnap = await getDoc(credRef);
+
+      if (!docSnap.exists()) {
+        const initialHash = await hashPassword('TravelQuest1998@');
+        await setDoc(credRef, {
+          username: 'admin@travelquest56.com',
+          password: initialHash
+        });
+        docSnap = await getDoc(credRef);
+      }
+
+      const data = docSnap.data();
+      const hashedInputPassword = await hashPassword(password);
+      let isPasswordValid = false;
+
+      if (data) {
+        if (data.password === password) {
+          // Upgrade plain text password to hashed
+          isPasswordValid = true;
+          await setDoc(credRef, { username: data.username, password: hashedInputPassword }, { merge: true });
+        } else if (data.password === hashedInputPassword) {
+          isPasswordValid = true;
+        }
+      }
+
+      if (data && data.username === username && isPasswordValid) {
+        if (isChangingPassword) {
+          if (newPassword !== confirmNewPassword) {
+            setAuthError('New passwords do not match.');
+            return;
+          }
+          if (newPassword.length < 6) {
+            setAuthError('New password must be at least 6 characters.');
+            return;
+          }
+          const hashedNewPassword = await hashPassword(newPassword);
+          await setDoc(credRef, { username: data.username, password: hashedNewPassword });
+          setAuthSuccess('Password changed successfully! Please login with your new password.');
+          setIsChangingPassword(false);
+          setPassword('');
+          setNewPassword('');
+          setConfirmNewPassword('');
+        } else {
+          localStorage.setItem('admin_authenticated', 'true');
+          setIsAuthenticated(true);
+        }
+      } else {
+        setAuthError('Invalid username or password.');
+      }
+    } catch (error) {
+      console.error('Login error:', error);
+      setAuthError('An error occurred during authentication.');
     }
   };
 
@@ -621,6 +717,39 @@ export default function AdminDashboard() {
     localStorage.removeItem('admin_authenticated');
     setIsAuthenticated(false);
   };
+
+  // Auto-logout after 1 hour of inactivity
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    let timeoutId: NodeJS.Timeout;
+
+    const resetTimer = () => {
+      clearTimeout(timeoutId);
+      // 1 hour = 3600000 ms
+      timeoutId = setTimeout(() => {
+        handleLogout();
+        alert('You have been logged out due to inactivity.');
+      }, 3600000);
+    };
+
+    // Initialize timer
+    resetTimer();
+
+    // Events that indicate user activity
+    const events = ['mousemove', 'mousedown', 'keypress', 'scroll', 'touchstart'];
+
+    events.forEach(event => {
+      window.addEventListener(event, resetTimer);
+    });
+
+    return () => {
+      clearTimeout(timeoutId);
+      events.forEach(event => {
+        window.removeEventListener(event, resetTimer);
+      });
+    };
+  }, [isAuthenticated]);
 
   // Fetch settings from Firebase
   useEffect(() => {
@@ -685,6 +814,23 @@ export default function AdminDashboard() {
           list.sort((a, b) => a.title.localeCompare(b.title));
           setPackagesList(list);
 
+        } else if (selectedMenu === 'blogs') {
+          const docRef = doc(db, 'blog_settings', 'config');
+          const docSnap = await getDoc(docRef);
+          if (docSnap.exists()) {
+            setBlogConfig(docSnap.data() as BlogConfig);
+          } else {
+            setBlogConfig({ useDefault: true });
+          }
+
+          const blogsRef = collection(db, 'blogs');
+          const snapshot = await getDocs(blogsRef);
+          const list: BlogArticle[] = [];
+          snapshot.forEach((doc) => {
+            list.push({ id: doc.id, ...doc.data() } as BlogArticle);
+          });
+          list.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+          setBlogArticles(list);
         } else {
           const docRef = doc(db, 'hero_settings', selectedMenu);
           const docSnap = await getDoc(docRef);
@@ -733,6 +879,9 @@ export default function AdminDashboard() {
       } else if (selectedMenu === 'gallery') {
         const docRef = doc(db, 'gallery_settings', 'config');
         await setDoc(docRef, galleryConfig);
+      } else if (selectedMenu === 'blogs') {
+        const docRef = doc(db, 'blog_settings', 'config');
+        await setDoc(docRef, blogConfig);
       } else if (selectedMenu === 'packages') {
         // Packages are saved individually via their own handlers; global Save button not applicable here
         showFeedback('success', 'Use the dedicated package save buttons to save changes.');
@@ -804,6 +953,46 @@ export default function AdminDashboard() {
     }
   };
 
+  // Handle uploading cover image for editing blog
+  const handleBlogCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0 || !blogEditItem) return;
+    setUploading(true);
+    try {
+      const url = await uploadImageFile(files[0]);
+      setBlogEditItem({ ...blogEditItem, image: url });
+      showFeedback('success', 'Blog cover image uploaded successfully!');
+    } catch (err) {
+      console.error(err);
+      showFeedback('error', 'Failed to upload blog cover image.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // Handle uploading avatar for blog author
+  const handleBlogAuthorAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0 || !blogEditItem) return;
+    setUploading(true);
+    try {
+      const url = await uploadImageFile(files[0]);
+      setBlogEditItem({
+        ...blogEditItem,
+        author: {
+          ...blogEditItem.author,
+          avatar: url
+        }
+      });
+      showFeedback('success', 'Author avatar uploaded successfully!');
+    } catch (err) {
+      console.error(err);
+      showFeedback('error', 'Failed to upload author avatar.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
   // Handle uploading image for an itinerary part
   const handleItineraryPartUpload = async (e: React.ChangeEvent<HTMLInputElement>, partIndex: number) => {
     const files = e.target.files;
@@ -859,7 +1048,7 @@ export default function AdminDashboard() {
         await setDoc(docRef, { ...tour, useDefault: true });
       }
       showFeedback('success', 'Default packages seeded successfully!');
-      
+
       // Reload current list
       const toursRef = collection(db, 'packages', activePackageType, 'tours');
       const docSnap = await getDocs(toursRef);
@@ -889,10 +1078,10 @@ export default function AdminDashboard() {
       const docRef = doc(db, 'packages', activePackageType, 'tours', editingPackage.id);
       await setDoc(docRef, editingPackage);
       showFeedback('success', `Package "${editingPackage.title}" saved successfully!`);
-      
+
       // Reset editing states and reload
       setEditingPackage(null);
-      
+
       const toursRef = collection(db, 'packages', activePackageType, 'tours');
       const docSnap = await getDocs(toursRef);
       const list: Tour[] = [];
@@ -917,7 +1106,7 @@ export default function AdminDashboard() {
       const docRef = doc(db, 'packages', activePackageType, 'tours', id);
       await deleteDoc(docRef);
       showFeedback('success', 'Package deleted successfully.');
-      
+
       // Reload current list
       const toursRef = collection(db, 'packages', activePackageType, 'tours');
       const docSnap = await getDocs(toursRef);
@@ -930,6 +1119,64 @@ export default function AdminDashboard() {
     } catch (err: any) {
       console.error('Error deleting package:', err);
       showFeedback('error', 'Failed to delete package.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Save dynamic blog article
+  const handleSaveBlogArticle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!blogEditItem || !blogEditItem.id) {
+      showFeedback('error', 'Blog Article Slug / ID is required.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const docRef = doc(db, 'blogs', blogEditItem.id);
+      await setDoc(docRef, blogEditItem);
+      showFeedback('success', `Blog article "${blogEditItem.title}" saved successfully!`);
+      setIsBlogModalOpen(false);
+      setBlogEditItem(null);
+
+      // Reload
+      const blogsRef = collection(db, 'blogs');
+      const snapshot = await getDocs(blogsRef);
+      const list: BlogArticle[] = [];
+      snapshot.forEach((doc) => {
+        list.push({ id: doc.id, ...doc.data() } as BlogArticle);
+      });
+      list.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      setBlogArticles(list);
+    } catch (err: any) {
+      console.error('Error saving blog article:', err);
+      showFeedback('error', 'Failed to save blog article.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Delete blog article
+  const handleDeleteBlogArticle = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this blog article?')) return;
+    setLoading(true);
+    try {
+      const docRef = doc(db, 'blogs', id);
+      await deleteDoc(docRef);
+      showFeedback('success', 'Blog article deleted successfully.');
+
+      // Reload
+      const blogsRef = collection(db, 'blogs');
+      const snapshot = await getDocs(blogsRef);
+      const list: BlogArticle[] = [];
+      snapshot.forEach((doc) => {
+        list.push({ id: doc.id, ...doc.data() } as BlogArticle);
+      });
+      list.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      setBlogArticles(list);
+    } catch (err: any) {
+      console.error('Error deleting blog article:', err);
+      showFeedback('error', 'Failed to delete blog article.');
     } finally {
       setLoading(false);
     }
@@ -1169,6 +1416,12 @@ export default function AdminDashboard() {
                 <span className="text-sm font-medium">{authError}</span>
               </div>
             )}
+            {authSuccess && (
+              <div className="flex items-center gap-3 p-4 rounded-xl bg-emerald/10 border border-emerald/30 text-emerald-light">
+                <CheckCircle className="w-5 h-5 shrink-0" />
+                <span className="text-sm font-medium">{authSuccess}</span>
+              </div>
+            )}
 
             <div className="space-y-2">
               <label className="text-white/70 text-xs font-semibold uppercase tracking-wider block">
@@ -1186,24 +1439,80 @@ export default function AdminDashboard() {
 
             <div className="space-y-2">
               <label className="text-white/70 text-xs font-semibold uppercase tracking-wider block">
-                Password
+                {isChangingPassword ? 'Current Password' : 'Password'}
               </label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full bg-white/[0.03] border border-white/[0.08] rounded-xl px-4 py-3 text-white placeholder-white/20 focus:outline-none focus:border-[#4A9B7F]/50 transition-all text-sm"
-              />
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full bg-white/[0.03] border border-white/[0.08] rounded-xl px-4 py-3 pr-10 text-white placeholder-white/20 focus:outline-none focus:border-[#4A9B7F]/50 transition-all text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white/80 transition-colors"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
+
+            {isChangingPassword && (
+              <>
+                <div className="space-y-2">
+                  <label className="text-white/70 text-xs font-semibold uppercase tracking-wider block">
+                    New Password
+                  </label>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full bg-white/[0.03] border border-white/[0.08] rounded-xl px-4 py-3 text-white placeholder-white/20 focus:outline-none focus:border-[#4A9B7F]/50 transition-all text-sm"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-white/70 text-xs font-semibold uppercase tracking-wider block">
+                    Confirm New Password
+                  </label>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full bg-white/[0.03] border border-white/[0.08] rounded-xl px-4 py-3 text-white placeholder-white/20 focus:outline-none focus:border-[#4A9B7F]/50 transition-all text-sm"
+                  />
+                </div>
+              </>
+            )}
 
             <button
               type="submit"
               className="w-full bg-[#4A9B7F] hover:bg-[#3A7A63] text-white font-bold text-sm uppercase tracking-wider py-4 rounded-xl shadow-lg shadow-[#4A9B7F]/20 transition-all flex items-center justify-center gap-2 mt-4"
             >
-              Sign In
+              {isChangingPassword ? 'Update Password' : 'Sign In'}
             </button>
+
+            <div className="text-center mt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsChangingPassword(!isChangingPassword);
+                  setAuthError('');
+                  setAuthSuccess('');
+                  setNewPassword('');
+                  setConfirmNewPassword('');
+                }}
+                className="text-white/50 hover:text-white text-xs underline transition-colors"
+              >
+                {isChangingPassword ? 'Cancel Password Change' : 'Change Password?'}
+              </button>
+            </div>
           </form>
         </div>
       </div>
@@ -1247,8 +1556,8 @@ export default function AdminDashboard() {
         {/* Feedback Message */}
         {message && (
           <div className={`flex items-center gap-3 p-4 rounded-xl mb-6 backdrop-blur-md border ${message.type === 'success'
-              ? 'bg-emerald/10 border-emerald/30 text-emerald-light'
-              : 'bg-red-500/10 border-red-500/30 text-red-400'
+            ? 'bg-emerald/10 border-emerald/30 text-emerald-light'
+            : 'bg-red-500/10 border-red-500/30 text-red-400'
             }`}>
             {message.type === 'success' ? <CheckCircle className="w-5 h-5 shrink-0" /> : <AlertCircle className="w-5 h-5 shrink-0" />}
             <span className="text-sm font-medium">{message.text}</span>
@@ -1266,8 +1575,8 @@ export default function AdminDashboard() {
             <button
               onClick={() => setSelectedMenu('inbound')}
               className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${selectedMenu === 'inbound'
-                  ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
-                  : 'text-white/60 hover:bg-white/5 hover:text-white'
+                ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
+                : 'text-white/60 hover:bg-white/5 hover:text-white'
                 }`}
             >
               <TreePine className="w-4 h-4" />
@@ -1276,8 +1585,8 @@ export default function AdminDashboard() {
             <button
               onClick={() => setSelectedMenu('outbound')}
               className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${selectedMenu === 'outbound'
-                  ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
-                  : 'text-white/60 hover:bg-white/5 hover:text-white'
+                ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
+                : 'text-white/60 hover:bg-white/5 hover:text-white'
                 }`}
             >
               <Globe className="w-4 h-4" />
@@ -1292,8 +1601,8 @@ export default function AdminDashboard() {
             <button
               onClick={() => setSelectedMenu('aboutme')}
               className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${selectedMenu === 'aboutme'
-                  ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
-                  : 'text-white/60 hover:bg-white/5 hover:text-white'
+                ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
+                : 'text-white/60 hover:bg-white/5 hover:text-white'
                 }`}
             >
               <User className="w-4 h-4" />
@@ -1303,8 +1612,8 @@ export default function AdminDashboard() {
             <button
               onClick={() => setSelectedMenu('outboundbanner')}
               className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${selectedMenu === 'outboundbanner'
-                  ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
-                  : 'text-white/60 hover:bg-white/5 hover:text-white'
+                ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
+                : 'text-white/60 hover:bg-white/5 hover:text-white'
                 }`}
             >
               <ListCollapse className="w-4 h-4" />
@@ -1314,8 +1623,8 @@ export default function AdminDashboard() {
             <button
               onClick={() => setSelectedMenu('testimonials')}
               className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${selectedMenu === 'testimonials'
-                  ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
-                  : 'text-white/60 hover:bg-white/5 hover:text-white'
+                ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
+                : 'text-white/60 hover:bg-white/5 hover:text-white'
                 }`}
             >
               <MessageSquare className="w-4 h-4" />
@@ -1325,8 +1634,8 @@ export default function AdminDashboard() {
             <button
               onClick={() => setSelectedMenu('footer')}
               className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${selectedMenu === 'footer'
-                  ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
-                  : 'text-white/60 hover:bg-white/5 hover:text-white'
+                ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
+                : 'text-white/60 hover:bg-white/5 hover:text-white'
                 }`}
             >
               <Globe className="w-4 h-4" />
@@ -1336,8 +1645,8 @@ export default function AdminDashboard() {
             <button
               onClick={() => setSelectedMenu('gallery')}
               className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${selectedMenu === 'gallery'
-                  ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
-                  : 'text-white/60 hover:bg-white/5 hover:text-white'
+                ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
+                : 'text-white/60 hover:bg-white/5 hover:text-white'
                 }`}
             >
               <ImageIcon className="w-4 h-4" />
@@ -1347,8 +1656,8 @@ export default function AdminDashboard() {
             <button
               onClick={() => setSelectedMenu('packages')}
               className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${selectedMenu === 'packages'
-                  ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
-                  : 'text-white/60 hover:bg-white/5 hover:text-white'
+                ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
+                : 'text-white/60 hover:bg-white/5 hover:text-white'
                 }`}
             >
               <TreePine className="w-4 h-4" />
@@ -1356,10 +1665,21 @@ export default function AdminDashboard() {
             </button>
 
             <button
+              onClick={() => setSelectedMenu('blogs')}
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${selectedMenu === 'blogs'
+                ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
+                : 'text-white/60 hover:bg-white/5 hover:text-white'
+                }`}
+            >
+              <BookOpen className="w-4 h-4" />
+              Blog Articles
+            </button>
+
+            <button
               onClick={() => setSelectedMenu('messages')}
               className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${selectedMenu === 'messages'
-                  ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
-                  : 'text-white/60 hover:bg-white/5 hover:text-white'
+                ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
+                : 'text-white/60 hover:bg-white/5 hover:text-white'
                 }`}
             >
               <MessageSquare className="w-4 h-4" />
@@ -1369,8 +1689,8 @@ export default function AdminDashboard() {
             <button
               onClick={() => setSelectedMenu('tour-inquiries')}
               className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold tracking-wide transition-all ${selectedMenu === 'tour-inquiries'
-                  ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
-                  : 'text-white/60 hover:bg-white/5 hover:text-white'
+                ? 'bg-white/10 text-white border-l-4 border-emerald pl-3'
+                : 'text-white/60 hover:bg-white/5 hover:text-white'
                 }`}
             >
               <Calendar className="w-4 h-4" />
@@ -1389,1318 +1709,1733 @@ export default function AdminDashboard() {
             ) : selectedMenu === 'aboutme' ? (
               /* About Me Form */
               <div className="space-y-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div>
-                        <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                          Header Title
-                        </label>
-                        <input
-                          type="text"
-                          value={aboutMeSettings.header}
-                          onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, header: e.target.value.toUpperCase() })}
-                          placeholder="e.g. BEHIND THE LENSE"
-                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                      Header Title
+                    </label>
+                    <input
+                      type="text"
+                      value={aboutMeSettings.header}
+                      onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, header: e.target.value.toUpperCase() })}
+                      placeholder="e.g. BEHIND THE LENSE"
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                      Profile Name
+                    </label>
+                    <input
+                      type="text"
+                      value={aboutMeSettings.name}
+                      onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, name: e.target.value })}
+                      placeholder="e.g. Nethmal Peiris"
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                    />
+                  </div>
+                </div>
+
+                {/* Profile Image Upload & Preview */}
+                <div className="border-t border-white/10 pt-6">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-4">
+                    Profile Image
+                  </label>
+                  <div className="flex flex-col md:flex-row gap-6 items-center">
+                    <div className="relative w-40 h-40 rounded-2xl overflow-hidden border border-white/10 shrink-0 bg-white/5">
+                      {aboutMeSettings.profileImage ? (
+                        <Image
+                          src={aboutMeSettings.profileImage}
+                          alt="Profile Preview"
+                          fill
+                          sizes="160px"
+                          className="object-cover"
                         />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                          Profile Name
-                        </label>
-                        <input
-                          type="text"
-                          value={aboutMeSettings.name}
-                          onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, name: e.target.value })}
-                          placeholder="e.g. Nethmal Peiris"
-                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
-                        />
-                      </div>
+                      ) : (
+                        <div className="absolute inset-0 flex items-center justify-center text-white/20">
+                          <Camera className="w-8 h-8" />
+                        </div>
+                      )}
                     </div>
 
-                    {/* Profile Image Upload & Preview */}
-                    <div className="border-t border-white/10 pt-6">
-                      <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-4">
-                        Profile Image
-                      </label>
-                      <div className="flex flex-col md:flex-row gap-6 items-center">
-                        <div className="relative w-40 h-40 rounded-2xl overflow-hidden border border-white/10 shrink-0 bg-white/5">
-                          {aboutMeSettings.profileImage ? (
-                            <Image
-                              src={aboutMeSettings.profileImage}
-                              alt="Profile Preview"
-                              fill
-                              sizes="160px"
-                              className="object-cover"
-                            />
-                          ) : (
-                            <div className="absolute inset-0 flex items-center justify-center text-white/20">
-                              <Camera className="w-8 h-8" />
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex-1 w-full">
-                          <div
-                            onClick={() => fileInputRef.current?.click()}
-                            className="border-2 border-dashed border-white/10 rounded-2xl p-6 flex flex-col items-center justify-center cursor-pointer transition-all hover:border-emerald/50 hover:bg-white/[0.01]"
-                          >
-                            <input
-                              type="file"
-                              ref={fileInputRef}
-                              onChange={handleImageUpload}
-                              accept="image/*"
-                              className="hidden"
-                              disabled={uploading}
-                            />
-                            {uploading ? (
-                              <div className="flex items-center gap-3">
-                                <Loader2 className="w-5 h-5 text-emerald animate-spin" />
-                                <span className="text-sm font-semibold">Uploading to Cloudinary...</span>
-                              </div>
-                            ) : (
-                              <div className="flex flex-col items-center gap-2 text-center">
-                                <Upload className="w-5 h-5 text-white/60" />
-                                <span className="text-sm font-bold text-white">Click to upload Profile Image</span>
-                                <span className="text-white/40 text-xs">Supports JPG, PNG, WEBP.</span>
-                              </div>
-                            )}
+                    <div className="flex-1 w-full">
+                      <div
+                        onClick={() => fileInputRef.current?.click()}
+                        className="border-2 border-dashed border-white/10 rounded-2xl p-6 flex flex-col items-center justify-center cursor-pointer transition-all hover:border-emerald/50 hover:bg-white/[0.01]"
+                      >
+                        <input
+                          type="file"
+                          ref={fileInputRef}
+                          onChange={handleImageUpload}
+                          accept="image/*"
+                          className="hidden"
+                          disabled={uploading}
+                        />
+                        {uploading ? (
+                          <div className="flex items-center gap-3">
+                            <Loader2 className="w-5 h-5 text-emerald animate-spin" />
+                            <span className="text-sm font-semibold">Uploading to Cloudinary...</span>
                           </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Descriptions */}
-                    <div className="border-t border-white/10 pt-6 space-y-6">
-                      <div>
-                        <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                          Main Description (Paragraph 1)
-                        </label>
-                        <textarea
-                          value={aboutMeSettings.description}
-                          onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, description: e.target.value })}
-                          placeholder="e.g. Since 2019, my lens..."
-                          rows={3}
-                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                          Bio Paragraph (Paragraph 2)
-                        </label>
-                        <textarea
-                          value={aboutMeSettings.subDescription}
-                          onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, subDescription: e.target.value })}
-                          placeholder="e.g. After dedicating several years..."
-                          rows={3}
-                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Stats */}
-                    <div className="border-t border-white/10 pt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div>
-                        <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                          Years of Experience
-                        </label>
-                        <input
-                          type="number"
-                          value={aboutMeSettings.yearsOfExp}
-                          onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, yearsOfExp: Number(e.target.value) })}
-                          placeholder="e.g. 6"
-                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                          Signature Expeditions
-                        </label>
-                        <input
-                          type="number"
-                          value={aboutMeSettings.expeditions}
-                          onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, expeditions: Number(e.target.value) })}
-                          placeholder="e.g. 10"
-                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Social Media Links */}
-                    <div className="border-t border-white/10 pt-6 space-y-6">
-                      <h4 className="text-white/60 text-xs font-bold uppercase tracking-wider">Social Media Links</h4>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        <div>
-                          <label className="block text-xs font-bold uppercase tracking-wider text-white/40 mb-2">
-                            Instagram URL
-                          </label>
-                          <input
-                            type="text"
-                            value={aboutMeSettings.instagram}
-                            onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, instagram: e.target.value })}
-                            placeholder="https://instagram.com/username"
-                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-bold uppercase tracking-wider text-white/40 mb-2">
-                            Facebook URL
-                          </label>
-                          <input
-                            type="text"
-                            value={aboutMeSettings.facebook}
-                            onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, facebook: e.target.value })}
-                            placeholder="https://facebook.com/username"
-                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-bold uppercase tracking-wider text-white/40 mb-2">
-                            TikTok URL
-                          </label>
-                          <input
-                            type="text"
-                            value={aboutMeSettings.tiktok}
-                            onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, tiktok: e.target.value })}
-                            placeholder="https://tiktok.com/@username"
-                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
-                          />
+                        ) : (
+                          <div className="flex flex-col items-center gap-2 text-center">
+                            <Upload className="w-5 h-5 text-white/60" />
+                            <span className="text-sm font-bold text-white">Click to upload Profile Image</span>
+                            <span className="text-white/40 text-xs">Supports JPG, PNG, WEBP.</span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
+                </div>
 
-                    {/* Partner / Affiliation Logos Upload */}
-                    <div className="border-t border-white/10 pt-6">
-                      <h4 className="text-white/60 text-xs font-bold uppercase tracking-wider mb-4">Partner & Affiliation Logos</h4>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        {/* Logo 1 */}
-                        <div className="bg-white/5 border border-white/10 p-5 rounded-2xl space-y-4">
-                          <label className="block text-xs font-bold uppercase tracking-wider text-white/40">
-                            Logo 1 Details
-                          </label>
-                          <input
-                            type="text"
-                            value={aboutMeSettings.logo1Title || ''}
-                            onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, logo1Title: e.target.value })}
-                            placeholder="e.g. Nikon Pro"
-                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
-                          />
-                          <div className="flex items-center gap-4">
-                            <div className="relative w-12 h-12 rounded-xl overflow-hidden border border-white/10 shrink-0 bg-white/5 flex items-center justify-center">
-                              {aboutMeSettings.logo1Url ? (
-                                <img
-                                  src={aboutMeSettings.logo1Url}
-                                  alt="Logo 1 Preview"
-                                  className="w-10 h-10 object-contain"
-                                />
-                              ) : (
-                                <Camera className="w-5 h-5 text-white/20" />
-                              )}
-                            </div>
-                            <div className="flex-1">
-                              <label htmlFor="logo1-file-input" className="cursor-pointer inline-block bg-white/5 hover:bg-white/10 border border-white/10 text-white font-bold text-[10px] uppercase tracking-wider px-3 py-2 rounded-lg transition-colors">
-                                {logoUploading === 'logo1' ? 'Uploading...' : 'Upload Logo'}
-                              </label>
-                              <input
-                                type="file"
-                                id="logo1-file-input"
-                                onChange={(e) => handleLogoUpload(e, 'logo1')}
-                                accept="image/*"
-                                className="hidden"
-                                disabled={logoUploading !== null}
-                              />
-                            </div>
-                          </div>
+                {/* Descriptions */}
+                <div className="border-t border-white/10 pt-6 space-y-6">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                      Main Description (Paragraph 1)
+                    </label>
+                    <textarea
+                      value={aboutMeSettings.description}
+                      onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, description: e.target.value })}
+                      placeholder="e.g. Since 2019, my lens..."
+                      rows={3}
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                      Bio Paragraph (Paragraph 2)
+                    </label>
+                    <textarea
+                      value={aboutMeSettings.subDescription}
+                      onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, subDescription: e.target.value })}
+                      placeholder="e.g. After dedicating several years..."
+                      rows={3}
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
+                    />
+                  </div>
+                </div>
+
+                {/* Stats */}
+                <div className="border-t border-white/10 pt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                      Years of Experience
+                    </label>
+                    <input
+                      type="number"
+                      value={aboutMeSettings.yearsOfExp}
+                      onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, yearsOfExp: Number(e.target.value) })}
+                      placeholder="e.g. 6"
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                      Signature Expeditions
+                    </label>
+                    <input
+                      type="number"
+                      value={aboutMeSettings.expeditions}
+                      onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, expeditions: Number(e.target.value) })}
+                      placeholder="e.g. 10"
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                    />
+                  </div>
+                </div>
+
+                {/* Social Media Links */}
+                <div className="border-t border-white/10 pt-6 space-y-6">
+                  <h4 className="text-white/60 text-xs font-bold uppercase tracking-wider">Social Media Links</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-white/40 mb-2">
+                        Instagram URL
+                      </label>
+                      <input
+                        type="text"
+                        value={aboutMeSettings.instagram}
+                        onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, instagram: e.target.value })}
+                        placeholder="https://instagram.com/username"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-white/40 mb-2">
+                        Facebook URL
+                      </label>
+                      <input
+                        type="text"
+                        value={aboutMeSettings.facebook}
+                        onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, facebook: e.target.value })}
+                        placeholder="https://facebook.com/username"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-white/40 mb-2">
+                        TikTok URL
+                      </label>
+                      <input
+                        type="text"
+                        value={aboutMeSettings.tiktok}
+                        onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, tiktok: e.target.value })}
+                        placeholder="https://tiktok.com/@username"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Partner / Affiliation Logos Upload */}
+                <div className="border-t border-white/10 pt-6">
+                  <h4 className="text-white/60 text-xs font-bold uppercase tracking-wider mb-4">Partner & Affiliation Logos</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    {/* Logo 1 */}
+                    <div className="bg-white/5 border border-white/10 p-5 rounded-2xl space-y-4">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-white/40">
+                        Logo 1 Details
+                      </label>
+                      <input
+                        type="text"
+                        value={aboutMeSettings.logo1Title || ''}
+                        onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, logo1Title: e.target.value })}
+                        placeholder="e.g. Nikon Pro"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                      />
+                      <div className="flex items-center gap-4">
+                        <div className="relative w-12 h-12 rounded-xl overflow-hidden border border-white/10 shrink-0 bg-white/5 flex items-center justify-center">
+                          {aboutMeSettings.logo1Url ? (
+                            <img
+                              src={aboutMeSettings.logo1Url}
+                              alt="Logo 1 Preview"
+                              className="w-10 h-10 object-contain"
+                            />
+                          ) : (
+                            <Camera className="w-5 h-5 text-white/20" />
+                          )}
                         </div>
-
-                        {/* Logo 2 */}
-                        <div className="bg-white/5 border border-white/10 p-5 rounded-2xl space-y-4">
-                          <label className="block text-xs font-bold uppercase tracking-wider text-white/40">
-                            Logo 2 Details
+                        <div className="flex-1">
+                          <label htmlFor="logo1-file-input" className="cursor-pointer inline-block bg-white/5 hover:bg-white/10 border border-white/10 text-white font-bold text-[10px] uppercase tracking-wider px-3 py-2 rounded-lg transition-colors">
+                            {logoUploading === 'logo1' ? 'Uploading...' : 'Upload Logo'}
                           </label>
                           <input
-                            type="text"
-                            value={aboutMeSettings.logo2Title || ''}
-                            onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, logo2Title: e.target.value })}
-                            placeholder="e.g. WNPS SL"
-                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                            type="file"
+                            id="logo1-file-input"
+                            onChange={(e) => handleLogoUpload(e, 'logo1')}
+                            accept="image/*"
+                            className="hidden"
+                            disabled={logoUploading !== null}
                           />
-                          <div className="flex items-center gap-4">
-                            <div className="relative w-12 h-12 rounded-xl overflow-hidden border border-white/10 shrink-0 bg-white/5 flex items-center justify-center">
-                              {aboutMeSettings.logo2Url ? (
-                                <img
-                                  src={aboutMeSettings.logo2Url}
-                                  alt="Logo 2 Preview"
-                                  className="w-10 h-10 object-contain"
-                                />
-                              ) : (
-                                <Camera className="w-5 h-5 text-white/20" />
-                              )}
-                            </div>
-                            <div className="flex-1">
-                              <label htmlFor="logo2-file-input" className="cursor-pointer inline-block bg-white/5 hover:bg-white/10 border border-white/10 text-white font-bold text-[10px] uppercase tracking-wider px-3 py-2 rounded-lg transition-colors">
-                                {logoUploading === 'logo2' ? 'Uploading...' : 'Upload Logo'}
-                              </label>
-                              <input
-                                type="file"
-                                id="logo2-file-input"
-                                onChange={(e) => handleLogoUpload(e, 'logo2')}
-                                accept="image/*"
-                                className="hidden"
-                                disabled={logoUploading !== null}
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Logo 3 */}
-                        <div className="bg-white/5 border border-white/10 p-5 rounded-2xl space-y-4">
-                          <label className="block text-xs font-bold uppercase tracking-wider text-white/40">
-                            Logo 3 Details
-                          </label>
-                          <input
-                            type="text"
-                            value={aboutMeSettings.logo3Title || ''}
-                            onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, logo3Title: e.target.value })}
-                            placeholder="e.g. SLTDA Certified"
-                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
-                          />
-                          <div className="flex items-center gap-4">
-                            <div className="relative w-12 h-12 rounded-xl overflow-hidden border border-white/10 shrink-0 bg-white/5 flex items-center justify-center">
-                              {aboutMeSettings.logo3Url ? (
-                                <img
-                                  src={aboutMeSettings.logo3Url}
-                                  alt="Logo 3 Preview"
-                                  className="w-10 h-10 object-contain"
-                                />
-                              ) : (
-                                <Camera className="w-5 h-5 text-white/20" />
-                              )}
-                            </div>
-                            <div className="flex-1">
-                              <label htmlFor="logo3-file-input" className="cursor-pointer inline-block bg-white/5 hover:bg-white/10 border border-white/10 text-white font-bold text-[10px] uppercase tracking-wider px-3 py-2 rounded-lg transition-colors">
-                                {logoUploading === 'logo3' ? 'Uploading...' : 'Upload Logo'}
-                              </label>
-                              <input
-                                type="file"
-                                id="logo3-file-input"
-                                onChange={(e) => handleLogoUpload(e, 'logo3')}
-                                accept="image/*"
-                                className="hidden"
-                                disabled={logoUploading !== null}
-                              />
-                            </div>
-                          </div>
                         </div>
                       </div>
                     </div>
 
-                    {/* Vision & Mission Editor */}
-                    <div className="border-t border-white/10 pt-6 space-y-6">
-                      <h4 className="text-white/60 text-xs font-bold uppercase tracking-wider">Vision & Mission</h4>
-                      <div>
-                        <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                          Vision Statement
-                        </label>
-                        <textarea
-                          value={aboutMeSettings.vision || ''}
-                          onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, vision: e.target.value })}
-                          placeholder="Our corporate vision statement..."
-                          rows={3}
-                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
-                        />
-                      </div>
-
-                      <div className="space-y-4">
-                        <div className="flex justify-between items-center">
-                          <label className="block text-xs font-bold uppercase tracking-wider text-white/60">
-                            Mission Points
+                    {/* Logo 2 */}
+                    <div className="bg-white/5 border border-white/10 p-5 rounded-2xl space-y-4">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-white/40">
+                        Logo 2 Details
+                      </label>
+                      <input
+                        type="text"
+                        value={aboutMeSettings.logo2Title || ''}
+                        onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, logo2Title: e.target.value })}
+                        placeholder="e.g. WNPS SL"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                      />
+                      <div className="flex items-center gap-4">
+                        <div className="relative w-12 h-12 rounded-xl overflow-hidden border border-white/10 shrink-0 bg-white/5 flex items-center justify-center">
+                          {aboutMeSettings.logo2Url ? (
+                            <img
+                              src={aboutMeSettings.logo2Url}
+                              alt="Logo 2 Preview"
+                              className="w-10 h-10 object-contain"
+                            />
+                          ) : (
+                            <Camera className="w-5 h-5 text-white/20" />
+                          )}
+                        </div>
+                        <div className="flex-1">
+                          <label htmlFor="logo2-file-input" className="cursor-pointer inline-block bg-white/5 hover:bg-white/10 border border-white/10 text-white font-bold text-[10px] uppercase tracking-wider px-3 py-2 rounded-lg transition-colors">
+                            {logoUploading === 'logo2' ? 'Uploading...' : 'Upload Logo'}
                           </label>
+                          <input
+                            type="file"
+                            id="logo2-file-input"
+                            onChange={(e) => handleLogoUpload(e, 'logo2')}
+                            accept="image/*"
+                            className="hidden"
+                            disabled={logoUploading !== null}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Logo 3 */}
+                    <div className="bg-white/5 border border-white/10 p-5 rounded-2xl space-y-4">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-white/40">
+                        Logo 3 Details
+                      </label>
+                      <input
+                        type="text"
+                        value={aboutMeSettings.logo3Title || ''}
+                        onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, logo3Title: e.target.value })}
+                        placeholder="e.g. SLTDA Certified"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                      />
+                      <div className="flex items-center gap-4">
+                        <div className="relative w-12 h-12 rounded-xl overflow-hidden border border-white/10 shrink-0 bg-white/5 flex items-center justify-center">
+                          {aboutMeSettings.logo3Url ? (
+                            <img
+                              src={aboutMeSettings.logo3Url}
+                              alt="Logo 3 Preview"
+                              className="w-10 h-10 object-contain"
+                            />
+                          ) : (
+                            <Camera className="w-5 h-5 text-white/20" />
+                          )}
+                        </div>
+                        <div className="flex-1">
+                          <label htmlFor="logo3-file-input" className="cursor-pointer inline-block bg-white/5 hover:bg-white/10 border border-white/10 text-white font-bold text-[10px] uppercase tracking-wider px-3 py-2 rounded-lg transition-colors">
+                            {logoUploading === 'logo3' ? 'Uploading...' : 'Upload Logo'}
+                          </label>
+                          <input
+                            type="file"
+                            id="logo3-file-input"
+                            onChange={(e) => handleLogoUpload(e, 'logo3')}
+                            accept="image/*"
+                            className="hidden"
+                            disabled={logoUploading !== null}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Vision & Mission Editor */}
+                <div className="border-t border-white/10 pt-6 space-y-6">
+                  <h4 className="text-white/60 text-xs font-bold uppercase tracking-wider">Vision & Mission</h4>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                      Vision Statement
+                    </label>
+                    <textarea
+                      value={aboutMeSettings.vision || ''}
+                      onChange={(e) => setAboutMeSettings({ ...aboutMeSettings, vision: e.target.value })}
+                      placeholder="Our corporate vision statement..."
+                      rows={3}
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
+                    />
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="flex justify-between items-center">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-white/60">
+                        Mission Points
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const newMission = [...(aboutMeSettings.mission || [])];
+                          newMission.push('');
+                          setAboutMeSettings({ ...aboutMeSettings, mission: newMission });
+                        }}
+                        className="flex items-center gap-1 text-[10px] text-emerald hover:text-emerald/80 font-bold uppercase tracking-wider"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Add Point
+                      </button>
+                    </div>
+
+                    <div className="space-y-3">
+                      {(aboutMeSettings.mission || []).map((point, index) => (
+                        <div key={index} className="flex items-center gap-3">
+                          <input
+                            type="text"
+                            value={point}
+                            onChange={(e) => {
+                              const newMission = [...aboutMeSettings.mission];
+                              newMission[index] = e.target.value;
+                              setAboutMeSettings({ ...aboutMeSettings, mission: newMission });
+                            }}
+                            placeholder={`Mission point ${index + 1}`}
+                            className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm font-semibold"
+                          />
                           <button
                             type="button"
                             onClick={() => {
-                              const newMission = [...(aboutMeSettings.mission || [])];
-                              newMission.push('');
+                              const newMission = (aboutMeSettings.mission || []).filter((_, i) => i !== index);
                               setAboutMeSettings({ ...aboutMeSettings, mission: newMission });
                             }}
-                            className="flex items-center gap-1 text-[10px] text-emerald hover:text-emerald/80 font-bold uppercase tracking-wider"
+                            className="p-3 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-xl transition-all"
                           >
-                            <Plus className="w-3.5 h-3.5" /> Add Point
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Services Editor */}
+                <div className="border-t border-white/10 pt-6 space-y-4">
+                  <div className="flex justify-between items-center">
+                    <h4 className="text-white/60 text-xs font-bold uppercase tracking-wider">Our Services</h4>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const newServices = [...(aboutMeSettings.services || [])];
+                        newServices.push({ title: 'New Service', description: '' });
+                        setAboutMeSettings({ ...aboutMeSettings, services: newServices });
+                      }}
+                      className="flex items-center gap-1 text-[10px] text-emerald hover:text-emerald/80 font-bold uppercase tracking-wider"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add Service
+                    </button>
+                  </div>
+
+                  <div className="space-y-4">
+                    {(aboutMeSettings.services || []).map((service, index) => (
+                      <div key={index} className="bg-white/5 border border-white/10 p-5 rounded-2xl space-y-4">
+                        <div className="flex justify-between items-center">
+                          <span className="text-[10px] font-bold uppercase text-white/30">Service #{index + 1}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const newServices = (aboutMeSettings.services || []).filter((_, i) => i !== index);
+                              setAboutMeSettings({ ...aboutMeSettings, services: newServices });
+                            }}
+                            className="text-red-400 hover:text-red-300 transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 gap-4">
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1">Service Title</label>
+                            <input
+                              type="text"
+                              value={service.title}
+                              onChange={(e) => {
+                                const newServices = [...aboutMeSettings.services];
+                                newServices[index] = { ...service, title: e.target.value };
+                                setAboutMeSettings({ ...aboutMeSettings, services: newServices });
+                              }}
+                              placeholder="e.g. Outbound tours"
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1">Service Description</label>
+                            <textarea
+                              value={service.description}
+                              onChange={(e) => {
+                                const newServices = [...aboutMeSettings.services];
+                                newServices[index] = { ...service, description: e.target.value };
+                                setAboutMeSettings({ ...aboutMeSettings, services: newServices });
+                              }}
+                              placeholder="Provide description..."
+                              rows={2}
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Team Editor */}
+                <div className="border-t border-white/10 pt-6 space-y-4">
+                  <div className="flex justify-between items-center">
+                    <h4 className="text-white/60 text-xs font-bold uppercase tracking-wider">Our Team</h4>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const newTeam = [...(aboutMeSettings.team || [])];
+                        newTeam.push({ role: 'New Role', description: '', accent: '#10b981' });
+                        setAboutMeSettings({ ...aboutMeSettings, team: newTeam });
+                      }}
+                      className="flex items-center gap-1 text-[10px] text-emerald hover:text-emerald/80 font-bold uppercase tracking-wider"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add Member
+                    </button>
+                  </div>
+
+                  <div className="space-y-4">
+                    {(aboutMeSettings.team || []).map((member, index) => (
+                      <div key={index} className="bg-white/5 border border-white/10 p-5 rounded-2xl space-y-4">
+                        <div className="flex justify-between items-center">
+                          <span className="text-[10px] font-bold uppercase text-white/30">Team Role #{index + 1}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const newTeam = (aboutMeSettings.team || []).filter((_, i) => i !== index);
+                              setAboutMeSettings({ ...aboutMeSettings, team: newTeam });
+                            }}
+                            className="text-red-400 hover:text-red-300 transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1">Role Title</label>
+                            <input
+                              type="text"
+                              value={member.role}
+                              onChange={(e) => {
+                                const newTeam = [...aboutMeSettings.team];
+                                newTeam[index] = { ...member, role: e.target.value };
+                                setAboutMeSettings({ ...aboutMeSettings, team: newTeam });
+                              }}
+                              placeholder="e.g. Visa Consultant"
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1">Accent Hex Color</label>
+                            <input
+                              type="text"
+                              value={member.accent || ''}
+                              onChange={(e) => {
+                                const newTeam = [...aboutMeSettings.team];
+                                newTeam[index] = { ...member, accent: e.target.value };
+                                setAboutMeSettings({ ...aboutMeSettings, team: newTeam });
+                              }}
+                              placeholder="e.g. #2B9348"
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                            />
+                          </div>
+                          <div className="md:col-span-2">
+                            <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1">Role Description</label>
+                            <textarea
+                              value={member.description}
+                              onChange={(e) => {
+                                const newTeam = [...aboutMeSettings.team];
+                                newTeam[index] = { ...member, description: e.target.value };
+                                setAboutMeSettings({ ...aboutMeSettings, team: newTeam });
+                              }}
+                              placeholder="Provide description..."
+                              rows={2}
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : selectedMenu === 'outboundbanner' ? (
+              /* Outbound Banner Form */
+              <div className="space-y-6">
+                {/* Enable/Disable status switch */}
+                <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-5 rounded-3xl mb-8">
+                  <div>
+                    <h3 className="font-bold text-base text-white">Outbound Banner Status</h3>
+                    <p className="text-white/50 text-xs mt-1">
+                      Toggle whether the outbound destinations banner carousel is active on the homepage
+                    </p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={outboundBannerConfig.enabled}
+                      onChange={(e) => setOutboundBannerConfig({ ...outboundBannerConfig, enabled: e.target.checked })}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-white/10 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#4A9B7F]"></div>
+                  </label>
+                </div>
+
+                <div className="flex justify-between items-center mb-6">
+                  <h3 className="text-white font-bold font-serif text-xl">Manage Destinations</h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBannerEditItem({
+                        id: Math.random().toString(36).substring(2, 9),
+                        title: '',
+                        description: '',
+                        features: [],
+                        buttonText: '',
+                        badgeValue: '',
+                        badgeLabel: '',
+                        mainbgImage: '',
+                        images: ['', '']
+                      });
+                      setNewSubItem('');
+                      setIsBannerModalOpen(true);
+                    }}
+                    className="flex items-center gap-2 bg-[#4A9B7F] hover:bg-[#3A7A63] text-white font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-full shadow-lg transition-all"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Create Outbound Banner
+                  </button>
+                </div>
+
+                {outboundBannerConfig.banners.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center border border-white/5 bg-white/[0.01] rounded-3xl py-12 px-4 text-center">
+                    <ImageIcon className="w-12 h-12 text-white/20 mb-3" />
+                    <p className="text-white/60 text-sm font-semibold">No destinations created yet</p>
+                    <p className="text-white/40 text-xs mt-1">Click the button above to add your first destination banner</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {outboundBannerConfig.banners.map((banner, index) => (
+                      <div key={banner.id} className="bg-white/[0.02] border border-white/10 rounded-3xl p-5 relative group hover:border-white/20 transition-all flex flex-col justify-between">
+                        <div>
+                          {/* Thumbnail and Title */}
+                          <div className="flex gap-4 mb-4">
+                            <div className="relative w-16 h-16 rounded-xl overflow-hidden bg-white/5 border border-white/10 shrink-0">
+                              {banner.images[0] ? (
+                                <Image src={banner.images[0]} alt={banner.title} fill className="object-cover" />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center"><ImageIcon className="w-6 h-6 text-white/20" /></div>
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <h4 className="font-serif text-lg font-bold text-white truncate">{banner.title}</h4>
+                              <p className="text-white/40 text-xs truncate max-w-[200px] mt-0.5">{banner.description}</p>
+                              <span className="inline-block bg-teal-500/10 text-teal-400 text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full mt-1">
+                                {banner.features.length} sub items
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Badge and Details */}
+                          <div className="grid grid-cols-2 gap-4 bg-white/[0.01] border border-white/5 rounded-2xl p-3 mb-4 text-xs">
+                            <div>
+                              <span className="text-white/40 font-semibold block">Badge Value</span>
+                              <span className="text-white/80 font-bold">{banner.badgeValue || '-'}</span>
+                            </div>
+                            <div>
+                              <span className="text-white/40 font-semibold block">Badge Label</span>
+                              <span className="text-white/80 truncate block">{banner.badgeLabel || '-'}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Actions */}
+                        <div className="flex items-center justify-between border-t border-white/5 pt-4 mt-auto">
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (index > 0) {
+                                  const newBanners = [...outboundBannerConfig.banners];
+                                  const temp = newBanners[index];
+                                  newBanners[index] = newBanners[index - 1];
+                                  newBanners[index - 1] = temp;
+                                  setOutboundBannerConfig({ ...outboundBannerConfig, banners: newBanners });
+                                }
+                              }}
+                              disabled={index === 0}
+                              className="p-2 bg-white/5 hover:bg-white/10 rounded-xl text-white/60 hover:text-white transition-all disabled:opacity-30 disabled:pointer-events-none"
+                            >
+                              <ChevronUp className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (index < outboundBannerConfig.banners.length - 1) {
+                                  const newBanners = [...outboundBannerConfig.banners];
+                                  const temp = newBanners[index];
+                                  newBanners[index] = newBanners[index + 1];
+                                  newBanners[index + 1] = temp;
+                                  setOutboundBannerConfig({ ...outboundBannerConfig, banners: newBanners });
+                                }
+                              }}
+                              disabled={index === outboundBannerConfig.banners.length - 1}
+                              className="p-2 bg-white/5 hover:bg-white/10 rounded-xl text-white/60 hover:text-white transition-all disabled:opacity-30 disabled:pointer-events-none"
+                            >
+                              <ChevronDown className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBannerEditItem({ ...banner });
+                                setNewSubItem('');
+                                setIsBannerModalOpen(true);
+                              }}
+                              className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-emerald/20 border border-white/10 hover:border-emerald/30 text-white/80 hover:text-emerald-light font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (confirm(`Are you sure you want to delete ${banner.title}?`)) {
+                                  const newBanners = outboundBannerConfig.banners.filter((b) => b.id !== banner.id);
+                                  setOutboundBannerConfig({ ...outboundBannerConfig, banners: newBanners });
+                                  showFeedback('success', `${banner.title} removed (Save to apply changes).`);
+                                }
+                              }}
+                              className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 hover:bg-red-500 border border-red-500/20 hover:border-red-500/50 text-red-400 hover:text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : selectedMenu === 'testimonials' ? (
+              /* Client Testimonials Form */
+              <div className="space-y-6">
+                {/* Default Toggle Section */}
+                <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl">
+                  <div>
+                    <h3 className="font-bold text-sm">Default Data Settings</h3>
+                    <p className="text-white/50 text-xs mt-0.5">
+                      Use standard hardcoded frontend values instead of customized fields
+                    </p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={testimonialsConfig.useDefault}
+                      onChange={(e) => setTestimonialsConfig({ ...testimonialsConfig, useDefault: e.target.checked })}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#4A9B7F]"></div>
+                  </label>
+                </div>
+
+                <div className="flex justify-between items-center mb-6">
+                  <h3 className="text-white font-bold font-serif text-xl">Manage Client Testimonials</h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTestimonialEditItem({
+                        id: Math.random().toString(36).substring(2, 9),
+                        name: '',
+                        country: '',
+                        profileImage: '',
+                        review: '',
+                        rating: 5
+                      });
+                      setIsTestimonialModalOpen(true);
+                    }}
+                    className="flex items-center gap-2 px-5 py-2.5 bg-emerald hover:bg-emerald/80 text-white rounded-full font-bold text-xs uppercase tracking-wider transition-all"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Create Testimonial
+                  </button>
+                </div>
+
+                {testimonialsConfig.testimonials.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center p-12 bg-white/[0.02] border border-dashed border-white/10 rounded-3xl">
+                    <MessageSquare className="w-8 h-8 text-white/20 mb-3" />
+                    <p className="text-white/60 font-bold text-sm">No testimonials added yet</p>
+                    <p className="text-white/40 text-xs mt-1">Click "Create Testimonial" to add your first review.</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {testimonialsConfig.testimonials.map((item, index) => (
+                      <div key={item.id} className="bg-white/[0.02] border border-white/10 rounded-3xl p-5 relative group hover:border-white/20 transition-all flex flex-col justify-between">
+                        <div>
+                          <div className="flex gap-4 mb-4">
+                            <div className="relative w-14 h-14 rounded-full overflow-hidden bg-white/5 border border-white/10 shrink-0 flex items-center justify-center">
+                              {item.profileImage ? (
+                                <Image
+                                  src={item.profileImage}
+                                  alt={item.name}
+                                  fill
+                                  className="object-cover"
+                                />
+                              ) : (
+                                <User className="w-6 h-6 text-white/30" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <h4 className="font-serif font-bold text-white text-base truncate">{item.name || 'Unnamed Client'}</h4>
+                              <p className="text-white/40 text-xs truncate">{item.country || 'No Country Specified'}</p>
+                              <div className="flex space-x-0.5 mt-1">
+                                {[...Array(item.rating || 5)].map((_, i) => (
+                                  <Star key={i} className="w-3 h-3 fill-amber-400 text-amber-400" />
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                          <p className="text-white/70 text-sm leading-relaxed mb-4 line-clamp-3 italic">
+                            "{item.review || 'No review text...'}"
+                          </p>
+                        </div>
+
+                        {/* Actions */}
+                        <div className="flex items-center justify-between border-t border-white/5 pt-4 mt-auto">
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              disabled={index === 0}
+                              onClick={() => {
+                                const newItems = [...testimonialsConfig.testimonials];
+                                const temp = newItems[index];
+                                newItems[index] = newItems[index - 1];
+                                newItems[index - 1] = temp;
+                                setTestimonialsConfig({ ...testimonialsConfig, testimonials: newItems });
+                              }}
+                              className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white transition-all disabled:opacity-30 disabled:pointer-events-none"
+                            >
+                              <ChevronUp className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={index === testimonialsConfig.testimonials.length - 1}
+                              onClick={() => {
+                                const newItems = [...testimonialsConfig.testimonials];
+                                const temp = newItems[index];
+                                newItems[index] = newItems[index + 1];
+                                newItems[index + 1] = temp;
+                                setTestimonialsConfig({ ...testimonialsConfig, testimonials: newItems });
+                              }}
+                              className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white transition-all disabled:opacity-30 disabled:pointer-events-none"
+                            >
+                              <ChevronDown className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTestimonialEditItem(item);
+                                setIsTestimonialModalOpen(true);
+                              }}
+                              className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-white/80 hover:text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (confirm('Are you sure you want to delete this testimonial?')) {
+                                  const newItems = testimonialsConfig.testimonials.filter((t) => t.id !== item.id);
+                                  setTestimonialsConfig({ ...testimonialsConfig, testimonials: newItems });
+                                  showFeedback('success', `${item.name}'s testimonial removed (Save to apply changes).`);
+                                }
+                              }}
+                              className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 hover:bg-red-500 border border-red-500/20 hover:border-red-500/50 text-red-400 hover:text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : selectedMenu === 'messages' ? (
+              /* Messages Display Panel */
+              <div className="space-y-6">
+                <div className="flex justify-between items-center bg-white/5 border border-white/10 rounded-2xl p-6">
+                  <div>
+                    <h2 className="text-2xl font-serif font-bold text-white mb-2">Customer Inquiries</h2>
+                    <p className="text-white/60 text-sm">View and manage messages from the contact form.</p>
+                  </div>
+                  <button
+                    onClick={fetchMessages}
+                    className="flex items-center space-x-2 bg-emerald/20 text-emerald hover:bg-emerald/30 px-4 py-2 rounded-xl transition-colors"
+                  >
+                    {loadingMessages ? <Loader2 className="w-4 h-4 animate-spin" /> : <Loader2 className="w-4 h-4" />}
+                    <span>Refresh</span>
+                  </button>
+                </div>
+
+                {loadingMessages ? (
+                  <div className="flex justify-center py-20">
+                    <Loader2 className="w-8 h-8 text-emerald animate-spin" />
+                  </div>
+                ) : messages.length === 0 ? (
+                  <div className="bg-white/5 border border-white/10 rounded-2xl p-12 text-center">
+                    <MessageSquare className="w-12 h-12 text-white/20 mx-auto mb-4" />
+                    <p className="text-white/60">No messages found.</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4">
+                    {messages.map(msg => (
+                      <div
+                        key={msg.id}
+                        className={`bg-white/5 border rounded-2xl p-6 transition-all ${msg.readStatus ? 'border-white/10 opacity-70' : 'border-emerald/50 shadow-[0_0_15px_rgba(52,211,153,0.15)]'}`}
+                      >
+                        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-4">
+                          <div>
+                            <div className="flex items-center gap-3 mb-1">
+                              <h3 className="text-lg font-bold text-white">{msg.name}</h3>
+                              {!msg.readStatus && (
+                                <span className="bg-green-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">New</span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-4 text-sm text-white/60">
+                              <a href={`mailto:${msg.email}`} className="flex items-center gap-1 hover:text-emerald transition-colors">
+                                <Mail className="w-4 h-4" /> {msg.email}
+                              </a>
+                              <span className="flex items-center gap-1">
+                                <Clock className="w-4 h-4" /> {new Date(msg.createdAt).toLocaleString()}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => toggleReadStatus(msg.id, msg.readStatus)}
+                            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${msg.readStatus ? 'bg-white/10 text-white hover:bg-white/20' : 'bg-emerald text-[#020617] hover:bg-emerald/90'}`}
+                          >
+                            {msg.readStatus ? <CheckCircle className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+                            <span>{msg.readStatus ? 'Mark as Unread' : 'Mark as Read'}</span>
                           </button>
                         </div>
 
-                        <div className="space-y-3">
-                          {(aboutMeSettings.mission || []).map((point, index) => (
-                            <div key={index} className="flex items-center gap-3">
-                              <input
-                                type="text"
-                                value={point}
-                                onChange={(e) => {
-                                  const newMission = [...aboutMeSettings.mission];
-                                  newMission[index] = e.target.value;
-                                  setAboutMeSettings({ ...aboutMeSettings, mission: newMission });
-                                }}
-                                placeholder={`Mission point ${index + 1}`}
-                                className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm font-semibold"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const newMission = (aboutMeSettings.mission || []).filter((_, i) => i !== index);
-                                  setAboutMeSettings({ ...aboutMeSettings, mission: newMission });
-                                }}
-                                className="p-3 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-xl transition-all"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
+                        <div className="bg-black/20 rounded-xl p-4 border border-white/10">
+                          <p className="text-white/60 text-xs uppercase tracking-wider font-bold mb-2">Subject: <span className="text-emerald ml-1">{msg.subject}</span></p>
+                          <p className="text-white whitespace-pre-wrap text-sm leading-relaxed">{msg.message}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+            ) : selectedMenu === 'tour-inquiries' ? (
+              /* Tour Inquiries Display Panel */
+              <div className="space-y-6">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-white/5 border border-white/10 rounded-2xl p-6 gap-4">
+                  <div>
+                    <h2 className="text-2xl font-serif font-bold text-white mb-2">Tour Inquiries</h2>
+                    <p className="text-white/60 text-sm">Manage incoming tour booking requests and their processing status.</p>
+                  </div>
+                  <div className="flex items-center gap-4 w-full md:w-auto">
+                    <select
+                      value={inquiryStatusFilter}
+                      onChange={(e) => setInquiryStatusFilter(e.target.value)}
+                      className="bg-white/10 border border-white/20 text-white text-sm rounded-xl px-4 py-2 focus:outline-none focus:border-emerald w-full md:w-auto"
+                    >
+                      <option value="all" className="text-black">All Statuses</option>
+                      <option value="new" className="text-black">New</option>
+                      <option value="pending" className="text-black">Pending</option>
+                      <option value="processing" className="text-black">Processing</option>
+                      <option value="completed" className="text-black">Completed</option>
+                    </select>
+                    <button
+                      onClick={fetchTourInquiries}
+                      className="flex items-center space-x-2 bg-emerald/20 text-emerald hover:bg-emerald/30 px-4 py-2 rounded-xl transition-colors shrink-0"
+                    >
+                      {loadingInquiries ? <Loader2 className="w-4 h-4 animate-spin" /> : <Loader2 className="w-4 h-4" />}
+                      <span className="hidden md:inline">Refresh</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Status Count Cards */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="bg-white/5 border border-emerald/20 rounded-2xl p-4 flex flex-col items-center justify-center">
+                    <span className="text-3xl font-bold text-green-500">{tourInquiries.filter(i => i.status === 'new').length}</span>
+                    <span className="text-white/60 text-xs uppercase tracking-wider font-bold mt-1">New</span>
+                  </div>
+                  <div className="bg-white/5 border border-amber-400/20 rounded-2xl p-4 flex flex-col items-center justify-center">
+                    <span className="text-3xl font-bold text-amber-400">{tourInquiries.filter(i => i.status === 'pending').length}</span>
+                    <span className="text-white/60 text-xs uppercase tracking-wider font-bold mt-1">Pending</span>
+                  </div>
+                  <div className="bg-white/5 border border-blue-400/20 rounded-2xl p-4 flex flex-col items-center justify-center">
+                    <span className="text-3xl font-bold text-blue-400">{tourInquiries.filter(i => i.status === 'processing').length}</span>
+                    <span className="text-white/60 text-xs uppercase tracking-wider font-bold mt-1">Processing</span>
+                  </div>
+                  <div className="bg-white/5 border border-white/10 rounded-2xl p-4 flex flex-col items-center justify-center">
+                    <span className="text-3xl font-bold text-white/50">{tourInquiries.filter(i => i.status === 'completed').length}</span>
+                    <span className="text-white/60 text-xs uppercase tracking-wider font-bold mt-1">Completed</span>
+                  </div>
+                </div>
+
+                {loadingInquiries ? (
+                  <div className="flex justify-center py-20">
+                    <Loader2 className="w-8 h-8 text-emerald animate-spin" />
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4">
+                    {tourInquiries
+                      .filter(inq => inquiryStatusFilter === 'all' || inq.status === inquiryStatusFilter)
+                      .length === 0 ? (
+                      <div className="bg-white/5 border border-white/10 rounded-2xl p-12 text-center">
+                        <Calendar className="w-12 h-12 text-white/20 mx-auto mb-4" />
+                        <p className="text-white/60">No tour inquiries found for the selected filter.</p>
+                      </div>
+                    ) : (
+                      tourInquiries
+                        .filter(inq => inquiryStatusFilter === 'all' || inq.status === inquiryStatusFilter)
+                        .map(inq => (
+                          <div
+                            key={inq.id}
+                            className={`bg-white/5 border rounded-2xl p-6 transition-all ${inq.status === 'completed' ? 'border-white/10 opacity-70' :
+                                inq.status === 'new' ? 'border-emerald/50 shadow-[0_0_15px_rgba(52,211,153,0.15)]' :
+                                  'border-white/20'
+                              }`}
+                          >
+                            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-4 gap-4">
+                              <div>
+                                <div className="flex items-center gap-3 mb-1">
+                                  <h3 className="text-lg font-bold text-white">{inq.fullName}</h3>
+                                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${inq.status === 'new' ? 'bg-green-500 text-white' :
+                                      inq.status === 'pending' ? 'bg-amber-400 text-black' :
+                                        inq.status === 'processing' ? 'bg-blue-400 text-white' :
+                                          'bg-white/20 text-white'
+                                    }`}>
+                                    {inq.status}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-4 text-sm text-white/60">
+                                  <a href={`mailto:${inq.email}`} className="flex items-center gap-1 hover:text-emerald transition-colors">
+                                    <Mail className="w-3.5 h-3.5" /> {inq.email}
+                                  </a>
+                                  <a href={`tel:${inq.phone}`} className="flex items-center gap-1 hover:text-emerald transition-colors">
+                                    <Phone className="w-3.5 h-3.5" /> {inq.phone}
+                                  </a>
+                                  <span className="flex items-center gap-1">
+                                    <Clock className="w-3.5 h-3.5" /> {new Date(inq.createdAt).toLocaleString()}
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-white/40 text-xs font-bold uppercase">Change Status:</span>
+                                <select
+                                  value={inq.status}
+                                  onChange={(e) => updateInquiryStatus(inq.id, e.target.value as any)}
+                                  className="bg-white/10 border border-white/20 text-white text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-emerald"
+                                >
+                                  <option value="new" className="text-black">New</option>
+                                  <option value="pending" className="text-black">Pending</option>
+                                  <option value="processing" className="text-black">Processing</option>
+                                  <option value="completed" className="text-black">Completed</option>
+                                </select>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                              <div className="bg-black/20 rounded-xl p-4 border border-white/10">
+                                <h4 className="text-emerald/80 text-[10px] font-bold uppercase tracking-wider mb-2">Tour Details</h4>
+                                <div className="space-y-2 text-sm">
+                                  <div className="flex justify-between border-b border-white/10 pb-1"><span className="text-white/70">Expedition:</span> <span className="text-emerald font-bold text-right">{inq.tour}</span></div>
+                                  <div className="flex justify-between border-b border-white/10 pb-1"><span className="text-white/70">Start Date:</span> <span className="text-white font-medium">{inq.startDate || 'Not specified'}</span></div>
+                                  <div className="flex justify-between border-b border-white/10 pb-1"><span className="text-white/70">Group Size:</span> <span className="text-white font-medium">{inq.groupSize} Person(s)</span></div>
+                                  <div className="flex justify-between"><span className="text-white/70">Children:</span> <span className="text-white font-medium">{inq.childrenCount} (Ages: {inq.childrenAges || 'N/A'})</span></div>
+                                </div>
+                              </div>
+                              <div className="bg-black/20 rounded-xl p-4 border border-white/10">
+                                <h4 className="text-emerald/80 text-[10px] font-bold uppercase tracking-wider mb-2 flex items-center gap-1">
+                                  <MessageSquare className="w-3 h-3" /> Special Requests
+                                </h4>
+                                <p className="text-white whitespace-pre-wrap text-sm leading-relaxed">
+                                  {inq.specialRequests || <span className="italic text-white/40">No special requests provided.</span>}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        ))
+                    )}
+                  </div>
+                )}
+              </div>
+
+            ) : selectedMenu === 'footer' ? (
+              /* Footer Form */
+              <div className="space-y-8">
+                <div className="flex justify-between items-center">
+                  <h3 className="text-white font-bold font-serif text-xl">Manage Footer Details</h3>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                  {/* Left: General Info */}
+                  <div className="space-y-6 bg-white/[0.01] border border-white/5 p-6 rounded-3xl">
+                    <h4 className="text-white font-semibold text-sm uppercase tracking-wider border-b border-white/5 pb-2">
+                      General Information
+                    </h4>
+
+                    {/* Headquarters Address */}
+                    <div className="space-y-3">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-white/50">
+                        Headquarters Address
+                      </label>
+                      <input
+                        type="text"
+                        value={footerConfig.addressLine1}
+                        onChange={(e) => setFooterConfig({ ...footerConfig, addressLine1: e.target.value })}
+                        placeholder="Address Line 1"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-medium text-sm"
+                      />
+                      <input
+                        type="text"
+                        value={footerConfig.addressLine2}
+                        onChange={(e) => setFooterConfig({ ...footerConfig, addressLine2: e.target.value })}
+                        placeholder="Address Line 2"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-medium text-sm"
+                      />
+                      <input
+                        type="text"
+                        value={footerConfig.addressLine3}
+                        onChange={(e) => setFooterConfig({ ...footerConfig, addressLine3: e.target.value })}
+                        placeholder="Address Line 3"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-medium text-sm"
+                      />
+                    </div>
+
+                    {/* Inquiries */}
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-white/50 mb-2">
+                        Inquiries Email
+                      </label>
+                      <input
+                        type="email"
+                        value={footerConfig.inquiriesEmail}
+                        onChange={(e) => setFooterConfig({ ...footerConfig, inquiriesEmail: e.target.value })}
+                        placeholder="e.g. info@travelquest.lk"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold text-sm"
+                      />
+                    </div>
+
+                    {/* WhatsApp Contact */}
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-white/50 mb-2">
+                        WhatsApp Number
+                      </label>
+                      <input
+                        type="text"
+                        value={footerConfig.whatsappNumber}
+                        onChange={(e) => setFooterConfig({ ...footerConfig, whatsappNumber: e.target.value })}
+                        placeholder="e.g. +94777150250"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold text-sm"
+                      />
+                    </div>
+
+                    {/* Social Media Links */}
+                    <div className="space-y-4 pt-2">
+                      <h4 className="text-white font-semibold text-xs uppercase tracking-wider text-white/40 border-t border-white/5 pt-4">
+                        Social Media Links
+                      </h4>
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-white/50 mb-2">
+                          Instagram Link
+                        </label>
+                        <input
+                          type="text"
+                          value={footerConfig.instagramLink}
+                          onChange={(e) => setFooterConfig({ ...footerConfig, instagramLink: e.target.value })}
+                          placeholder="https://instagram.com/..."
+                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-white/50 mb-2">
+                          Facebook Link
+                        </label>
+                        <input
+                          type="text"
+                          value={footerConfig.facebookLink}
+                          onChange={(e) => setFooterConfig({ ...footerConfig, facebookLink: e.target.value })}
+                          placeholder="https://facebook.com/..."
+                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-white/50 mb-2">
+                          TikTok Link
+                        </label>
+                        <input
+                          type="text"
+                          value={footerConfig.tiktokLink}
+                          onChange={(e) => setFooterConfig({ ...footerConfig, tiktokLink: e.target.value })}
+                          placeholder="https://tiktok.com/@..."
+                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-mono"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right: Expeditions */}
+                  <div className="space-y-6 bg-white/[0.01] border border-white/5 p-6 rounded-3xl flex flex-col justify-between">
+                    <div>
+                      <h4 className="text-white font-semibold text-sm uppercase tracking-wider border-b border-white/5 pb-2 mb-4">
+                        Expeditions Links
+                      </h4>
+
+                      {/* Expedition inputs */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white/5 p-4 rounded-2xl mb-6">
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase tracking-wider text-white/40 mb-1.5">
+                            Trail/Expedition Name
+                          </label>
+                          <input
+                            type="text"
+                            id="newExpeditionName"
+                            placeholder="e.g. Sinharaja Tour"
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase tracking-wider text-white/40 mb-1.5">
+                            Link Path
+                          </label>
+                          <input
+                            type="text"
+                            id="newExpeditionLink"
+                            placeholder="e.g. /tours/sinharaja"
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                          />
+                        </div>
+                        <div className="sm:col-span-2 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nameEl = document.getElementById('newExpeditionName') as HTMLInputElement;
+                              const linkEl = document.getElementById('newExpeditionLink') as HTMLInputElement;
+                              if (!nameEl.value.trim() || !linkEl.value.trim()) {
+                                alert('Please fill in both Expedition Name and Link Path.');
+                                return;
+                              }
+                              const newExp = { name: nameEl.value.trim(), link: linkEl.value.trim() };
+                              setFooterConfig({
+                                ...footerConfig,
+                                expeditions: [...footerConfig.expeditions, newExp]
+                              });
+                              nameEl.value = '';
+                              linkEl.value = '';
+                            }}
+                            className="flex items-center gap-1.5 px-4 py-2 bg-emerald hover:bg-emerald/80 text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-all"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            Add Expedition
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Expedition list */}
+                      {footerConfig.expeditions.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center p-8 border border-dashed border-white/10 rounded-2xl">
+                          <span className="text-white/40 text-xs">No expeditions added</span>
+                        </div>
+                      ) : (
+                        <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+                          {footerConfig.expeditions.map((exp, index) => (
+                            <div key={index} className="flex items-center justify-between bg-white/[0.02] border border-white/5 px-4 py-3 rounded-2xl group hover:border-white/10 transition-all">
+                              <div className="min-w-0 flex-1 pr-4">
+                                <p className="text-white text-sm font-semibold truncate">{exp.name}</p>
+                                <p className="text-white/40 text-[10px] truncate font-mono">{exp.link}</p>
+                              </div>
+
+                              <div className="flex items-center gap-1">
+                                {/* Order Buttons */}
+                                <button
+                                  type="button"
+                                  disabled={index === 0}
+                                  onClick={() => {
+                                    const items = [...footerConfig.expeditions];
+                                    const temp = items[index];
+                                    items[index] = items[index - 1];
+                                    items[index - 1] = temp;
+                                    setFooterConfig({ ...footerConfig, expeditions: items });
+                                  }}
+                                  className="p-1.5 bg-white/5 hover:bg-white/10 rounded-lg text-white/50 hover:text-white transition-all disabled:opacity-30 disabled:pointer-events-none"
+                                >
+                                  <ChevronUp className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={index === footerConfig.expeditions.length - 1}
+                                  onClick={() => {
+                                    const items = [...footerConfig.expeditions];
+                                    const temp = items[index];
+                                    items[index] = items[index + 1];
+                                    items[index + 1] = temp;
+                                    setFooterConfig({ ...footerConfig, expeditions: items });
+                                  }}
+                                  className="p-1.5 bg-white/5 hover:bg-white/10 rounded-lg text-white/50 hover:text-white transition-all disabled:opacity-30 disabled:pointer-events-none"
+                                >
+                                  <ChevronDown className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const items = footerConfig.expeditions.filter((_, i) => i !== index);
+                                    setFooterConfig({ ...footerConfig, expeditions: items });
+                                  }}
+                                  className="p-1.5 bg-red-500/10 hover:bg-red-500/20 rounded-lg text-red-400 hover:text-red-300 transition-all ml-1"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
                           ))}
                         </div>
-                      </div>
-                    </div>
-
-                    {/* Services Editor */}
-                    <div className="border-t border-white/10 pt-6 space-y-4">
-                      <div className="flex justify-between items-center">
-                        <h4 className="text-white/60 text-xs font-bold uppercase tracking-wider">Our Services</h4>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const newServices = [...(aboutMeSettings.services || [])];
-                            newServices.push({ title: 'New Service', description: '' });
-                            setAboutMeSettings({ ...aboutMeSettings, services: newServices });
-                          }}
-                          className="flex items-center gap-1 text-[10px] text-emerald hover:text-emerald/80 font-bold uppercase tracking-wider"
-                        >
-                          <Plus className="w-3.5 h-3.5" /> Add Service
-                        </button>
-                      </div>
-
-                      <div className="space-y-4">
-                        {(aboutMeSettings.services || []).map((service, index) => (
-                          <div key={index} className="bg-white/5 border border-white/10 p-5 rounded-2xl space-y-4">
-                            <div className="flex justify-between items-center">
-                              <span className="text-[10px] font-bold uppercase text-white/30">Service #{index + 1}</span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const newServices = (aboutMeSettings.services || []).filter((_, i) => i !== index);
-                                  setAboutMeSettings({ ...aboutMeSettings, services: newServices });
-                                }}
-                                className="text-red-400 hover:text-red-300 transition-colors"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                            <div className="grid grid-cols-1 gap-4">
-                              <div>
-                                <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1">Service Title</label>
-                                <input
-                                  type="text"
-                                  value={service.title}
-                                  onChange={(e) => {
-                                    const newServices = [...aboutMeSettings.services];
-                                    newServices[index] = { ...service, title: e.target.value };
-                                    setAboutMeSettings({ ...aboutMeSettings, services: newServices });
-                                  }}
-                                  placeholder="e.g. Outbound tours"
-                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1">Service Description</label>
-                                <textarea
-                                  value={service.description}
-                                  onChange={(e) => {
-                                    const newServices = [...aboutMeSettings.services];
-                                    newServices[index] = { ...service, description: e.target.value };
-                                    setAboutMeSettings({ ...aboutMeSettings, services: newServices });
-                                  }}
-                                  placeholder="Provide description..."
-                                  rows={2}
-                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Team Editor */}
-                    <div className="border-t border-white/10 pt-6 space-y-4">
-                      <div className="flex justify-between items-center">
-                        <h4 className="text-white/60 text-xs font-bold uppercase tracking-wider">Our Team</h4>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const newTeam = [...(aboutMeSettings.team || [])];
-                            newTeam.push({ role: 'New Role', description: '', accent: '#10b981' });
-                            setAboutMeSettings({ ...aboutMeSettings, team: newTeam });
-                          }}
-                          className="flex items-center gap-1 text-[10px] text-emerald hover:text-emerald/80 font-bold uppercase tracking-wider"
-                        >
-                          <Plus className="w-3.5 h-3.5" /> Add Member
-                        </button>
-                      </div>
-
-                      <div className="space-y-4">
-                        {(aboutMeSettings.team || []).map((member, index) => (
-                          <div key={index} className="bg-white/5 border border-white/10 p-5 rounded-2xl space-y-4">
-                            <div className="flex justify-between items-center">
-                              <span className="text-[10px] font-bold uppercase text-white/30">Team Role #{index + 1}</span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const newTeam = (aboutMeSettings.team || []).filter((_, i) => i !== index);
-                                  setAboutMeSettings({ ...aboutMeSettings, team: newTeam });
-                                }}
-                                className="text-red-400 hover:text-red-300 transition-colors"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                              <div>
-                                <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1">Role Title</label>
-                                <input
-                                  type="text"
-                                  value={member.role}
-                                  onChange={(e) => {
-                                    const newTeam = [...aboutMeSettings.team];
-                                    newTeam[index] = { ...member, role: e.target.value };
-                                    setAboutMeSettings({ ...aboutMeSettings, team: newTeam });
-                                  }}
-                                  placeholder="e.g. Visa Consultant"
-                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1">Accent Hex Color</label>
-                                <input
-                                  type="text"
-                                  value={member.accent || ''}
-                                  onChange={(e) => {
-                                    const newTeam = [...aboutMeSettings.team];
-                                    newTeam[index] = { ...member, accent: e.target.value };
-                                    setAboutMeSettings({ ...aboutMeSettings, team: newTeam });
-                                  }}
-                                  placeholder="e.g. #2B9348"
-                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
-                                />
-                              </div>
-                              <div className="md:col-span-2">
-                                <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1">Role Description</label>
-                                <textarea
-                                  value={member.description}
-                                  onChange={(e) => {
-                                    const newTeam = [...aboutMeSettings.team];
-                                    newTeam[index] = { ...member, description: e.target.value };
-                                    setAboutMeSettings({ ...aboutMeSettings, team: newTeam });
-                                  }}
-                                  placeholder="Provide description..."
-                                  rows={2}
-                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                      )}
                     </div>
                   </div>
-                ) : selectedMenu === 'outboundbanner' ? (
-                  /* Outbound Banner Form */
-                  <div className="space-y-6">
-                    {/* Enable/Disable status switch */}
-                    <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-5 rounded-3xl mb-8">
-                      <div>
-                        <h3 className="font-bold text-base text-white">Outbound Banner Status</h3>
-                        <p className="text-white/50 text-xs mt-1">
-                          Toggle whether the outbound destinations banner carousel is active on the homepage
-                        </p>
-                      </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={outboundBannerConfig.enabled}
-                          onChange={(e) => setOutboundBannerConfig({ ...outboundBannerConfig, enabled: e.target.checked })}
-                          className="sr-only peer"
-                        />
-                        <div className="w-11 h-6 bg-white/10 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#4A9B7F]"></div>
-                      </label>
-                    </div>
-
-                    <div className="flex justify-between items-center mb-6">
-                      <h3 className="text-white font-bold font-serif text-xl">Manage Destinations</h3>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBannerEditItem({
-                            id: Math.random().toString(36).substring(2, 9),
-                            title: '',
-                            description: '',
-                            features: [],
-                            buttonText: '',
-                            badgeValue: '',
-                            badgeLabel: '',
-                            mainbgImage: '',
-                            images: ['', '']
-                          });
-                          setNewSubItem('');
-                          setIsBannerModalOpen(true);
-                        }}
-                        className="flex items-center gap-2 bg-[#4A9B7F] hover:bg-[#3A7A63] text-white font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-full shadow-lg transition-all"
-                      >
-                        <Plus className="w-4 h-4" />
-                        Create Outbound Banner
-                      </button>
-                    </div>
-
-                    {outboundBannerConfig.banners.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center border border-white/5 bg-white/[0.01] rounded-3xl py-12 px-4 text-center">
-                        <ImageIcon className="w-12 h-12 text-white/20 mb-3" />
-                        <p className="text-white/60 text-sm font-semibold">No destinations created yet</p>
-                        <p className="text-white/40 text-xs mt-1">Click the button above to add your first destination banner</p>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        {outboundBannerConfig.banners.map((banner, index) => (
-                          <div key={banner.id} className="bg-white/[0.02] border border-white/10 rounded-3xl p-5 relative group hover:border-white/20 transition-all flex flex-col justify-between">
-                            <div>
-                              {/* Thumbnail and Title */}
-                              <div className="flex gap-4 mb-4">
-                                <div className="relative w-16 h-16 rounded-xl overflow-hidden bg-white/5 border border-white/10 shrink-0">
-                                  {banner.images[0] ? (
-                                    <Image src={banner.images[0]} alt={banner.title} fill className="object-cover" />
-                                  ) : (
-                                    <div className="w-full h-full flex items-center justify-center"><ImageIcon className="w-6 h-6 text-white/20" /></div>
-                                  )}
-                                </div>
-                                <div className="min-w-0">
-                                  <h4 className="font-serif text-lg font-bold text-white truncate">{banner.title}</h4>
-                                  <p className="text-white/40 text-xs truncate max-w-[200px] mt-0.5">{banner.description}</p>
-                                  <span className="inline-block bg-teal-500/10 text-teal-400 text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full mt-1">
-                                    {banner.features.length} sub items
-                                  </span>
-                                </div>
-                              </div>
-
-                              {/* Badge and Details */}
-                              <div className="grid grid-cols-2 gap-4 bg-white/[0.01] border border-white/5 rounded-2xl p-3 mb-4 text-xs">
-                                <div>
-                                  <span className="text-white/40 font-semibold block">Badge Value</span>
-                                  <span className="text-white/80 font-bold">{banner.badgeValue || '-'}</span>
-                                </div>
-                                <div>
-                                  <span className="text-white/40 font-semibold block">Badge Label</span>
-                                  <span className="text-white/80 truncate block">{banner.badgeLabel || '-'}</span>
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Actions */}
-                            <div className="flex items-center justify-between border-t border-white/5 pt-4 mt-auto">
-                              <div className="flex gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (index > 0) {
-                                      const newBanners = [...outboundBannerConfig.banners];
-                                      const temp = newBanners[index];
-                                      newBanners[index] = newBanners[index - 1];
-                                      newBanners[index - 1] = temp;
-                                      setOutboundBannerConfig({ ...outboundBannerConfig, banners: newBanners });
-                                    }
-                                  }}
-                                  disabled={index === 0}
-                                  className="p-2 bg-white/5 hover:bg-white/10 rounded-xl text-white/60 hover:text-white transition-all disabled:opacity-30 disabled:pointer-events-none"
-                                >
-                                  <ChevronUp className="w-4 h-4" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (index < outboundBannerConfig.banners.length - 1) {
-                                      const newBanners = [...outboundBannerConfig.banners];
-                                      const temp = newBanners[index];
-                                      newBanners[index] = newBanners[index + 1];
-                                      newBanners[index + 1] = temp;
-                                      setOutboundBannerConfig({ ...outboundBannerConfig, banners: newBanners });
-                                    }
-                                  }}
-                                  disabled={index === outboundBannerConfig.banners.length - 1}
-                                  className="p-2 bg-white/5 hover:bg-white/10 rounded-xl text-white/60 hover:text-white transition-all disabled:opacity-30 disabled:pointer-events-none"
-                                >
-                                  <ChevronDown className="w-4 h-4" />
-                                </button>
-                              </div>
-
-                              <div className="flex gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setBannerEditItem({ ...banner });
-                                    setNewSubItem('');
-                                    setIsBannerModalOpen(true);
-                                  }}
-                                  className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-emerald/20 border border-white/10 hover:border-emerald/30 text-white/80 hover:text-emerald-light font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
-                                >
-                                  <Edit className="w-3.5 h-3.5" />
-                                  Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (confirm(`Are you sure you want to delete ${banner.title}?`)) {
-                                      const newBanners = outboundBannerConfig.banners.filter((b) => b.id !== banner.id);
-                                      setOutboundBannerConfig({ ...outboundBannerConfig, banners: newBanners });
-                                      showFeedback('success', `${banner.title} removed (Save to apply changes).`);
-                                    }
-                                  }}
-                                  className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 hover:bg-red-500 border border-red-500/20 hover:border-red-500/50 text-red-400 hover:text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                  Delete
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                </div>
+              </div>
+            ) : selectedMenu === 'gallery' ? (
+              /* Gallery Form */
+              <div className="space-y-6">
+                {/* Default Toggle Section */}
+                <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl">
+                  <div>
+                    <h3 className="font-bold text-sm">Default Data Settings</h3>
+                    <p className="text-white/50 text-xs mt-0.5">
+                      Use standard hardcoded frontend values instead of customized fields
+                    </p>
                   </div>
-                ) : selectedMenu === 'testimonials' ? (
-                  /* Client Testimonials Form */
-                  <div className="space-y-6">
-                    {/* Default Toggle Section */}
-                    <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl">
-                      <div>
-                        <h3 className="font-bold text-sm">Default Data Settings</h3>
-                        <p className="text-white/50 text-xs mt-0.5">
-                          Use standard hardcoded frontend values instead of customized fields
-                        </p>
-                      </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={testimonialsConfig.useDefault}
-                          onChange={(e) => setTestimonialsConfig({ ...testimonialsConfig, useDefault: e.target.checked })}
-                          className="sr-only peer"
-                        />
-                        <div className="w-11 h-6 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#4A9B7F]"></div>
-                      </label>
-                    </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={galleryConfig.useDefault}
+                      onChange={(e) => setGalleryConfig({ ...galleryConfig, useDefault: e.target.checked })}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#4A9B7F]"></div>
+                  </label>
+                </div>
 
-                    <div className="flex justify-between items-center mb-6">
-                      <h3 className="text-white font-bold font-serif text-xl">Manage Client Testimonials</h3>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTestimonialEditItem({
-                            id: Math.random().toString(36).substring(2, 9),
-                            name: '',
-                            country: '',
-                            profileImage: '',
-                            review: '',
-                            rating: 5
-                          });
-                          setIsTestimonialModalOpen(true);
-                        }}
-                        className="flex items-center gap-2 px-5 py-2.5 bg-emerald hover:bg-emerald/80 text-white rounded-full font-bold text-xs uppercase tracking-wider transition-all"
-                      >
-                        <Plus className="w-4 h-4" />
-                        Create Testimonial
-                      </button>
-                    </div>
+                <div className="flex justify-between items-center mb-6">
+                  <h3 className="text-white font-bold font-serif text-xl">Manage Gallery Images</h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGalleryEditItem({
+                        id: Math.random().toString(36).substring(2, 9),
+                        url: '',
+                        title: '',
+                        location: '',
+                        category: 'Wild Animals',
+                        description: ''
+                      });
+                      setIsGalleryModalOpen(true);
+                    }}
+                    className="flex items-center gap-2 px-5 py-2.5 bg-emerald hover:bg-emerald/80 text-white rounded-full font-bold text-xs uppercase tracking-wider transition-all"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Create Gallery Item
+                  </button>
+                </div>
 
-                    {testimonialsConfig.testimonials.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center p-12 bg-white/[0.02] border border-dashed border-white/10 rounded-3xl">
-                        <MessageSquare className="w-8 h-8 text-white/20 mb-3" />
-                        <p className="text-white/60 font-bold text-sm">No testimonials added yet</p>
-                        <p className="text-white/40 text-xs mt-1">Click "Create Testimonial" to add your first review.</p>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        {testimonialsConfig.testimonials.map((item, index) => (
-                          <div key={item.id} className="bg-white/[0.02] border border-white/10 rounded-3xl p-5 relative group hover:border-white/20 transition-all flex flex-col justify-between">
-                            <div>
-                              <div className="flex gap-4 mb-4">
-                                <div className="relative w-14 h-14 rounded-full overflow-hidden bg-white/5 border border-white/10 shrink-0 flex items-center justify-center">
-                                  {item.profileImage ? (
-                                    <Image
-                                      src={item.profileImage}
-                                      alt={item.name}
-                                      fill
-                                      className="object-cover"
-                                    />
-                                  ) : (
-                                    <User className="w-6 h-6 text-white/30" />
-                                  )}
-                                </div>
-                                <div className="min-w-0">
-                                  <h4 className="font-serif font-bold text-white text-base truncate">{item.name || 'Unnamed Client'}</h4>
-                                  <p className="text-white/40 text-xs truncate">{item.country || 'No Country Specified'}</p>
-                                  <div className="flex space-x-0.5 mt-1">
-                                    {[...Array(item.rating || 5)].map((_, i) => (
-                                      <Star key={i} className="w-3 h-3 fill-amber-400 text-amber-400" />
-                                    ))}
-                                  </div>
-                                </div>
-                              </div>
-                              <p className="text-white/70 text-sm leading-relaxed mb-4 line-clamp-3 italic">
-                                "{item.review || 'No review text...'}"
-                              </p>
-                            </div>
-
-                            {/* Actions */}
-                            <div className="flex items-center justify-between border-t border-white/5 pt-4 mt-auto">
-                              <div className="flex gap-1.5">
-                                <button
-                                  type="button"
-                                  disabled={index === 0}
-                                  onClick={() => {
-                                    const newItems = [...testimonialsConfig.testimonials];
-                                    const temp = newItems[index];
-                                    newItems[index] = newItems[index - 1];
-                                    newItems[index - 1] = temp;
-                                    setTestimonialsConfig({ ...testimonialsConfig, testimonials: newItems });
-                                  }}
-                                  className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white transition-all disabled:opacity-30 disabled:pointer-events-none"
-                                >
-                                  <ChevronUp className="w-4 h-4" />
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={index === testimonialsConfig.testimonials.length - 1}
-                                  onClick={() => {
-                                    const newItems = [...testimonialsConfig.testimonials];
-                                    const temp = newItems[index];
-                                    newItems[index] = newItems[index + 1];
-                                    newItems[index + 1] = temp;
-                                    setTestimonialsConfig({ ...testimonialsConfig, testimonials: newItems });
-                                  }}
-                                  className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white transition-all disabled:opacity-30 disabled:pointer-events-none"
-                                >
-                                  <ChevronDown className="w-4 h-4" />
-                                </button>
-                              </div>
-
-                              <div className="flex gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setTestimonialEditItem(item);
-                                    setIsTestimonialModalOpen(true);
-                                  }}
-                                  className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-white/80 hover:text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
-                                >
-                                  <Edit className="w-3.5 h-3.5" />
-                                  Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (confirm('Are you sure you want to delete this testimonial?')) {
-                                      const newItems = testimonialsConfig.testimonials.filter((t) => t.id !== item.id);
-                                      setTestimonialsConfig({ ...testimonialsConfig, testimonials: newItems });
-                                      showFeedback('success', `${item.name}'s testimonial removed (Save to apply changes).`);
-                                    }
-                                  }}
-                                  className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 hover:bg-red-500 border border-red-500/20 hover:border-red-500/50 text-red-400 hover:text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                  Delete
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                {galleryConfig.images.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center p-12 bg-white/[0.02] border border-dashed border-white/10 rounded-3xl">
+                    <ImageIcon className="w-8 h-8 text-white/20 mb-3" />
+                    <p className="text-white/60 font-bold text-sm">No gallery items added yet</p>
+                    <p className="text-white/40 text-xs mt-1">Click "Create Gallery Item" to add your first photo.</p>
                   </div>
-                ) : selectedMenu === 'messages' ? (
-                  /* Messages Display Panel */
-                  <div className="space-y-6">
-                    <div className="flex justify-between items-center bg-white/5 border border-white/10 rounded-2xl p-6">
-                      <div>
-                        <h2 className="text-2xl font-serif font-bold text-white mb-2">Customer Inquiries</h2>
-                        <p className="text-white/60 text-sm">View and manage messages from the contact form.</p>
-                      </div>
-                      <button 
-                        onClick={fetchMessages}
-                        className="flex items-center space-x-2 bg-emerald/20 text-emerald hover:bg-emerald/30 px-4 py-2 rounded-xl transition-colors"
-                      >
-                        {loadingMessages ? <Loader2 className="w-4 h-4 animate-spin" /> : <Loader2 className="w-4 h-4" />}
-                        <span>Refresh</span>
-                      </button>
-                    </div>
-
-                    {loadingMessages ? (
-                      <div className="flex justify-center py-20">
-                        <Loader2 className="w-8 h-8 text-emerald animate-spin" />
-                      </div>
-                    ) : messages.length === 0 ? (
-                      <div className="bg-white/5 border border-white/10 rounded-2xl p-12 text-center">
-                        <MessageSquare className="w-12 h-12 text-white/20 mx-auto mb-4" />
-                        <p className="text-white/60">No messages found.</p>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 gap-4">
-                        {messages.map(msg => (
-                          <div 
-                            key={msg.id} 
-                            className={`bg-white/5 border rounded-2xl p-6 transition-all ${msg.readStatus ? 'border-white/10 opacity-70' : 'border-emerald/50 shadow-[0_0_15px_rgba(52,211,153,0.15)]'}`}
-                          >
-                            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-4">
-                              <div>
-                                <div className="flex items-center gap-3 mb-1">
-                                  <h3 className="text-lg font-bold text-white">{msg.name}</h3>
-                                  {!msg.readStatus && (
-                                    <span className="bg-green-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">New</span>
-                                  )}
-                                </div>
-                                <div className="flex flex-wrap items-center gap-4 text-sm text-white/60">
-                                  <a href={`mailto:${msg.email}`} className="flex items-center gap-1 hover:text-emerald transition-colors">
-                                    <Mail className="w-4 h-4" /> {msg.email}
-                                  </a>
-                                  <span className="flex items-center gap-1">
-                                    <Clock className="w-4 h-4" /> {new Date(msg.createdAt).toLocaleString()}
-                                  </span>
-                                </div>
-                              </div>
-                              <button
-                                onClick={() => toggleReadStatus(msg.id, msg.readStatus)}
-                                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${msg.readStatus ? 'bg-white/10 text-white hover:bg-white/20' : 'bg-emerald text-[#020617] hover:bg-emerald/90'}`}
-                              >
-                                {msg.readStatus ? <CheckCircle className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
-                                <span>{msg.readStatus ? 'Mark as Unread' : 'Mark as Read'}</span>
-                              </button>
-                            </div>
-                            
-                            <div className="bg-black/20 rounded-xl p-4 border border-white/10">
-                              <p className="text-white/60 text-xs uppercase tracking-wider font-bold mb-2">Subject: <span className="text-emerald ml-1">{msg.subject}</span></p>
-                              <p className="text-white whitespace-pre-wrap text-sm leading-relaxed">{msg.message}</p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                ) : selectedMenu === 'tour-inquiries' ? (
-                  /* Tour Inquiries Display Panel */
-                  <div className="space-y-6">
-                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center bg-white/5 border border-white/10 rounded-2xl p-6 gap-4">
-                      <div>
-                        <h2 className="text-2xl font-serif font-bold text-white mb-2">Tour Inquiries</h2>
-                        <p className="text-white/60 text-sm">Manage incoming tour booking requests and their processing status.</p>
-                      </div>
-                      <div className="flex items-center gap-4 w-full md:w-auto">
-                        <select
-                          value={inquiryStatusFilter}
-                          onChange={(e) => setInquiryStatusFilter(e.target.value)}
-                          className="bg-white/10 border border-white/20 text-white text-sm rounded-xl px-4 py-2 focus:outline-none focus:border-emerald w-full md:w-auto"
-                        >
-                          <option value="all" className="text-black">All Statuses</option>
-                          <option value="new" className="text-black">New</option>
-                          <option value="pending" className="text-black">Pending</option>
-                          <option value="processing" className="text-black">Processing</option>
-                          <option value="completed" className="text-black">Completed</option>
-                        </select>
-                        <button 
-                          onClick={fetchTourInquiries}
-                          className="flex items-center space-x-2 bg-emerald/20 text-emerald hover:bg-emerald/30 px-4 py-2 rounded-xl transition-colors shrink-0"
-                        >
-                          {loadingInquiries ? <Loader2 className="w-4 h-4 animate-spin" /> : <Loader2 className="w-4 h-4" />}
-                          <span className="hidden md:inline">Refresh</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {loadingInquiries ? (
-                      <div className="flex justify-center py-20">
-                        <Loader2 className="w-8 h-8 text-emerald animate-spin" />
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 gap-4">
-                        {tourInquiries
-                          .filter(inq => inquiryStatusFilter === 'all' || inq.status === inquiryStatusFilter)
-                          .length === 0 ? (
-                            <div className="bg-white/5 border border-white/10 rounded-2xl p-12 text-center">
-                              <Calendar className="w-12 h-12 text-white/20 mx-auto mb-4" />
-                              <p className="text-white/60">No tour inquiries found for the selected filter.</p>
-                            </div>
-                        ) : (
-                          tourInquiries
-                            .filter(inq => inquiryStatusFilter === 'all' || inq.status === inquiryStatusFilter)
-                            .map(inq => (
-                              <div 
-                                key={inq.id} 
-                                className={`bg-white/5 border rounded-2xl p-6 transition-all ${
-                                  inq.status === 'completed' ? 'border-white/10 opacity-70' : 
-                                  inq.status === 'new' ? 'border-emerald/50 shadow-[0_0_15px_rgba(52,211,153,0.15)]' : 
-                                  'border-white/20'
-                                }`}
-                              >
-                                <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-4 gap-4">
-                                  <div>
-                                    <div className="flex items-center gap-3 mb-1">
-                                      <h3 className="text-lg font-bold text-white">{inq.fullName}</h3>
-                                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
-                                        inq.status === 'new' ? 'bg-green-500 text-white' :
-                                        inq.status === 'pending' ? 'bg-amber-400 text-black' :
-                                        inq.status === 'processing' ? 'bg-blue-400 text-white' :
-                                        'bg-white/20 text-white'
-                                      }`}>
-                                        {inq.status}
-                                      </span>
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-4 text-sm text-white/60">
-                                      <a href={`mailto:${inq.email}`} className="flex items-center gap-1 hover:text-emerald transition-colors">
-                                        <Mail className="w-3.5 h-3.5" /> {inq.email}
-                                      </a>
-                                      <a href={`tel:${inq.phone}`} className="flex items-center gap-1 hover:text-emerald transition-colors">
-                                        <Phone className="w-3.5 h-3.5" /> {inq.phone}
-                                      </a>
-                                      <span className="flex items-center gap-1">
-                                        <Clock className="w-3.5 h-3.5" /> {new Date(inq.createdAt).toLocaleString()}
-                                      </span>
-                                    </div>
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-white/40 text-xs font-bold uppercase">Change Status:</span>
-                                    <select
-                                      value={inq.status}
-                                      onChange={(e) => updateInquiryStatus(inq.id, e.target.value as any)}
-                                      className="bg-white/10 border border-white/20 text-white text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-emerald"
-                                    >
-                                      <option value="new" className="text-black">New</option>
-                                      <option value="pending" className="text-black">Pending</option>
-                                      <option value="processing" className="text-black">Processing</option>
-                                      <option value="completed" className="text-black">Completed</option>
-                                    </select>
-                                  </div>
-                                </div>
-                                
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-                                  <div className="bg-black/20 rounded-xl p-4 border border-white/10">
-                                    <h4 className="text-emerald/80 text-[10px] font-bold uppercase tracking-wider mb-2">Tour Details</h4>
-                                    <div className="space-y-2 text-sm">
-                                      <div className="flex justify-between border-b border-white/10 pb-1"><span className="text-white/70">Expedition:</span> <span className="text-emerald font-bold text-right">{inq.tour}</span></div>
-                                      <div className="flex justify-between border-b border-white/10 pb-1"><span className="text-white/70">Start Date:</span> <span className="text-white font-medium">{inq.startDate || 'Not specified'}</span></div>
-                                      <div className="flex justify-between border-b border-white/10 pb-1"><span className="text-white/70">Group Size:</span> <span className="text-white font-medium">{inq.groupSize} Person(s)</span></div>
-                                      <div className="flex justify-between"><span className="text-white/70">Children:</span> <span className="text-white font-medium">{inq.childrenCount} (Ages: {inq.childrenAges || 'N/A'})</span></div>
-                                    </div>
-                                  </div>
-                                  <div className="bg-black/20 rounded-xl p-4 border border-white/10">
-                                    <h4 className="text-emerald/80 text-[10px] font-bold uppercase tracking-wider mb-2 flex items-center gap-1">
-                                      <MessageSquare className="w-3 h-3" /> Special Requests
-                                    </h4>
-                                    <p className="text-white whitespace-pre-wrap text-sm leading-relaxed">
-                                      {inq.specialRequests || <span className="italic text-white/40">No special requests provided.</span>}
-                                    </p>
-                                  </div>
-                                </div>
-                              </div>
-                            ))
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                ) : selectedMenu === 'footer' ? (
-                  /* Footer Form */
-                  <div className="space-y-8">
-                    <div className="flex justify-between items-center">
-                      <h3 className="text-white font-bold font-serif text-xl">Manage Footer Details</h3>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                      {/* Left: General Info */}
-                      <div className="space-y-6 bg-white/[0.01] border border-white/5 p-6 rounded-3xl">
-                        <h4 className="text-white font-semibold text-sm uppercase tracking-wider border-b border-white/5 pb-2">
-                          General Information
-                        </h4>
-
-                        {/* Headquarters Address */}
-                        <div className="space-y-3">
-                          <label className="block text-xs font-bold uppercase tracking-wider text-white/50">
-                            Headquarters Address
-                          </label>
-                          <input
-                            type="text"
-                            value={footerConfig.addressLine1}
-                            onChange={(e) => setFooterConfig({ ...footerConfig, addressLine1: e.target.value })}
-                            placeholder="Address Line 1"
-                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-medium text-sm"
-                          />
-                          <input
-                            type="text"
-                            value={footerConfig.addressLine2}
-                            onChange={(e) => setFooterConfig({ ...footerConfig, addressLine2: e.target.value })}
-                            placeholder="Address Line 2"
-                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-medium text-sm"
-                          />
-                          <input
-                            type="text"
-                            value={footerConfig.addressLine3}
-                            onChange={(e) => setFooterConfig({ ...footerConfig, addressLine3: e.target.value })}
-                            placeholder="Address Line 3"
-                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-medium text-sm"
-                          />
-                        </div>
-
-                        {/* Inquiries */}
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {galleryConfig.images.map((item, index) => (
+                      <div key={item.id} className="bg-white/[0.02] border border-white/10 rounded-3xl p-5 relative group hover:border-white/20 transition-all flex flex-col justify-between">
                         <div>
-                          <label className="block text-xs font-bold uppercase tracking-wider text-white/50 mb-2">
-                            Inquiries Email
-                          </label>
-                          <input
-                            type="email"
-                            value={footerConfig.inquiriesEmail}
-                            onChange={(e) => setFooterConfig({ ...footerConfig, inquiriesEmail: e.target.value })}
-                            placeholder="e.g. info@travelquest.lk"
-                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold text-sm"
-                          />
-                        </div>
-
-                        {/* WhatsApp Contact */}
-                        <div>
-                          <label className="block text-xs font-bold uppercase tracking-wider text-white/50 mb-2">
-                            WhatsApp Number
-                          </label>
-                          <input
-                            type="text"
-                            value={footerConfig.whatsappNumber}
-                            onChange={(e) => setFooterConfig({ ...footerConfig, whatsappNumber: e.target.value })}
-                            placeholder="e.g. +94777150250"
-                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold text-sm"
-                          />
-                        </div>
-
-                        {/* Social Media Links */}
-                        <div className="space-y-4 pt-2">
-                          <h4 className="text-white font-semibold text-xs uppercase tracking-wider text-white/40 border-t border-white/5 pt-4">
-                            Social Media Links
-                          </h4>
-                          <div>
-                            <label className="block text-xs font-bold uppercase tracking-wider text-white/50 mb-2">
-                              Instagram Link
-                            </label>
-                            <input
-                              type="text"
-                              value={footerConfig.instagramLink}
-                              onChange={(e) => setFooterConfig({ ...footerConfig, instagramLink: e.target.value })}
-                              placeholder="https://instagram.com/..."
-                              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-mono"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-bold uppercase tracking-wider text-white/50 mb-2">
-                              Facebook Link
-                            </label>
-                            <input
-                              type="text"
-                              value={footerConfig.facebookLink}
-                              onChange={(e) => setFooterConfig({ ...footerConfig, facebookLink: e.target.value })}
-                              placeholder="https://facebook.com/..."
-                              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-mono"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-bold uppercase tracking-wider text-white/50 mb-2">
-                              TikTok Link
-                            </label>
-                            <input
-                              type="text"
-                              value={footerConfig.tiktokLink}
-                              onChange={(e) => setFooterConfig({ ...footerConfig, tiktokLink: e.target.value })}
-                              placeholder="https://tiktok.com/@..."
-                              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-mono"
-                            />
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Right: Expeditions */}
-                      <div className="space-y-6 bg-white/[0.01] border border-white/5 p-6 rounded-3xl flex flex-col justify-between">
-                        <div>
-                          <h4 className="text-white font-semibold text-sm uppercase tracking-wider border-b border-white/5 pb-2 mb-4">
-                            Expeditions Links
-                          </h4>
-
-                          {/* Expedition inputs */}
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white/5 p-4 rounded-2xl mb-6">
-                            <div>
-                              <label className="block text-[10px] font-bold uppercase tracking-wider text-white/40 mb-1.5">
-                                Trail/Expedition Name
-                              </label>
-                              <input
-                                type="text"
-                                id="newExpeditionName"
-                                placeholder="e.g. Sinharaja Tour"
-                                className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                          <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-white/5 border border-white/10 mb-4 flex items-center justify-center">
+                            {item.url ? (
+                              <Image
+                                src={item.url}
+                                alt={item.title}
+                                fill
+                                className="object-cover"
                               />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold uppercase tracking-wider text-white/40 mb-1.5">
-                                Link Path
-                              </label>
-                              <input
-                                type="text"
-                                id="newExpeditionLink"
-                                placeholder="e.g. /tours/sinharaja"
-                                className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
-                              />
-                            </div>
-                            <div className="sm:col-span-2 flex justify-end">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const nameEl = document.getElementById('newExpeditionName') as HTMLInputElement;
-                                  const linkEl = document.getElementById('newExpeditionLink') as HTMLInputElement;
-                                  if (!nameEl.value.trim() || !linkEl.value.trim()) {
-                                    alert('Please fill in both Expedition Name and Link Path.');
-                                    return;
-                                  }
-                                  const newExp = { name: nameEl.value.trim(), link: linkEl.value.trim() };
-                                  setFooterConfig({
-                                    ...footerConfig,
-                                    expeditions: [...footerConfig.expeditions, newExp]
-                                  });
-                                  nameEl.value = '';
-                                  linkEl.value = '';
-                                }}
-                                className="flex items-center gap-1.5 px-4 py-2 bg-emerald hover:bg-emerald/80 text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-all"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                                Add Expedition
-                              </button>
+                            ) : (
+                              <ImageIcon className="w-12 h-12 text-white/25" />
+                            )}
+                            <div className="absolute top-3 right-3 bg-black/60 backdrop-blur-md px-3 py-1 rounded-full border border-white/10">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-white">{item.category}</span>
                             </div>
                           </div>
-
-                          {/* Expedition list */}
-                          {footerConfig.expeditions.length === 0 ? (
-                            <div className="flex flex-col items-center justify-center p-8 border border-dashed border-white/10 rounded-2xl">
-                              <span className="text-white/40 text-xs">No expeditions added</span>
-                            </div>
-                          ) : (
-                            <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
-                              {footerConfig.expeditions.map((exp, index) => (
-                                <div key={index} className="flex items-center justify-between bg-white/[0.02] border border-white/5 px-4 py-3 rounded-2xl group hover:border-white/10 transition-all">
-                                  <div className="min-w-0 flex-1 pr-4">
-                                    <p className="text-white text-sm font-semibold truncate">{exp.name}</p>
-                                    <p className="text-white/40 text-[10px] truncate font-mono">{exp.link}</p>
-                                  </div>
-
-                                  <div className="flex items-center gap-1">
-                                    {/* Order Buttons */}
-                                    <button
-                                      type="button"
-                                      disabled={index === 0}
-                                      onClick={() => {
-                                        const items = [...footerConfig.expeditions];
-                                        const temp = items[index];
-                                        items[index] = items[index - 1];
-                                        items[index - 1] = temp;
-                                        setFooterConfig({ ...footerConfig, expeditions: items });
-                                      }}
-                                      className="p-1.5 bg-white/5 hover:bg-white/10 rounded-lg text-white/50 hover:text-white transition-all disabled:opacity-30 disabled:pointer-events-none"
-                                    >
-                                      <ChevronUp className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={index === footerConfig.expeditions.length - 1}
-                                      onClick={() => {
-                                        const items = [...footerConfig.expeditions];
-                                        const temp = items[index];
-                                        items[index] = items[index + 1];
-                                        items[index + 1] = temp;
-                                        setFooterConfig({ ...footerConfig, expeditions: items });
-                                      }}
-                                      className="p-1.5 bg-white/5 hover:bg-white/10 rounded-lg text-white/50 hover:text-white transition-all disabled:opacity-30 disabled:pointer-events-none"
-                                    >
-                                      <ChevronDown className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const items = footerConfig.expeditions.filter((_, i) => i !== index);
-                                        setFooterConfig({ ...footerConfig, expeditions: items });
-                                      }}
-                                      className="p-1.5 bg-red-500/10 hover:bg-red-500/20 rounded-lg text-red-400 hover:text-red-300 transition-all ml-1"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
+                          <h4 className="font-serif font-bold text-white text-base truncate mb-1">{item.title || 'Untitled Image'}</h4>
+                          <p className="text-[#4A9B7F] text-xs font-semibold mb-2">{item.location || 'No Location Specified'}</p>
+                          {item.description && (
+                            <p className="text-white/50 text-xs leading-relaxed line-clamp-2 italic mb-4">
+                              "{item.description}"
+                            </p>
                           )}
                         </div>
+
+                        {/* Actions */}
+                        <div className="flex items-center justify-between border-t border-white/5 pt-4 mt-auto">
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              disabled={index === 0}
+                              onClick={() => {
+                                const newItems = [...galleryConfig.images];
+                                const temp = newItems[index];
+                                newItems[index] = newItems[index - 1];
+                                newItems[index - 1] = temp;
+                                setGalleryConfig({ ...galleryConfig, images: newItems });
+                              }}
+                              className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white transition-all disabled:opacity-30 disabled:pointer-events-none"
+                            >
+                              <ChevronUp className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={index === galleryConfig.images.length - 1}
+                              onClick={() => {
+                                const newItems = [...galleryConfig.images];
+                                const temp = newItems[index];
+                                newItems[index] = newItems[index + 1];
+                                newItems[index + 1] = temp;
+                                setGalleryConfig({ ...galleryConfig, images: newItems });
+                              }}
+                              className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white transition-all disabled:opacity-30 disabled:pointer-events-none"
+                            >
+                              <ChevronDown className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setGalleryEditItem(item);
+                                setIsGalleryModalOpen(true);
+                              }}
+                              className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-white/80 hover:text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (confirm('Are you sure you want to delete this gallery item?')) {
+                                  const newItems = galleryConfig.images.filter((g) => g.id !== item.id);
+                                  setGalleryConfig({ ...galleryConfig, images: newItems });
+                                  showFeedback('success', `Gallery item removed (Save to apply changes).`);
+                                }
+                              }}
+                              className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 hover:bg-red-500 border border-red-500/20 hover:border-red-500/50 text-red-400 hover:text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Delete
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
+                    ))}
                   </div>
-                ) : selectedMenu === 'gallery' ? (
-                  /* Gallery Form */
-                  <div className="space-y-6">
-                    {/* Default Toggle Section */}
-                    <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl">
-                      <div>
-                        <h3 className="font-bold text-sm">Default Data Settings</h3>
-                        <p className="text-white/50 text-xs mt-0.5">
-                          Use standard hardcoded frontend values instead of customized fields
-                        </p>
+                )}
+
+                {/* Category Management Section */}
+                <div className="border-t border-white/10 pt-6 mt-8">
+                  <h3 className="text-white font-bold font-serif text-xl mb-4">Manage Categories</h3>
+
+                  <div className="flex gap-3 mb-4">
+                    <input
+                      type="text"
+                      value={newCategoryInput}
+                      onChange={(e) => setNewCategoryInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const trimmed = newCategoryInput.trim();
+                          if (trimmed) {
+                            const currentCats = galleryConfig.categories || ['Wild Animals', 'Beaches', 'Waterfalls', 'Safari'];
+                            if (currentCats.includes(trimmed)) {
+                              alert('Category already exists.');
+                              return;
+                            }
+                            setGalleryConfig({
+                              ...galleryConfig,
+                              categories: [...currentCats, trimmed]
+                            });
+                            setNewCategoryInput('');
+                            showFeedback('success', `Category "${trimmed}" added (Save changes to apply).`);
+                          }
+                        }
+                      }}
+                      placeholder="Enter a new category name (e.g. Historical Places)..."
+                      className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm font-semibold"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const trimmed = newCategoryInput.trim();
+                        if (trimmed) {
+                          const currentCats = galleryConfig.categories || ['Wild Animals', 'Beaches', 'Waterfalls', 'Safari'];
+                          if (currentCats.includes(trimmed)) {
+                            alert('Category already exists.');
+                            return;
+                          }
+                          setGalleryConfig({
+                            ...galleryConfig,
+                            categories: [...currentCats, trimmed]
+                          });
+                          setNewCategoryInput('');
+                          showFeedback('success', `Category "${trimmed}" added (Save changes to apply).`);
+                        }
+                      }}
+                      className="bg-emerald/20 hover:bg-emerald/30 border border-emerald/30 text-emerald px-6 rounded-xl flex items-center justify-center font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
+                    >
+                      Add Category
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2.5">
+                    {(galleryConfig.categories || ['Wild Animals', 'Beaches', 'Waterfalls', 'Safari']).map((cat) => (
+                      <div
+                        key={cat}
+                        className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-full px-4 py-2 text-xs font-semibold text-white/80"
+                      >
+                        <span>{cat}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const currentCats = galleryConfig.categories || ['Wild Animals', 'Beaches', 'Waterfalls', 'Safari'];
+                            const updatedCats = currentCats.filter((c) => c !== cat);
+                            setGalleryConfig({
+                              ...galleryConfig,
+                              categories: updatedCats
+                            });
+                            showFeedback('success', `Category "${cat}" deleted (Save changes to apply).`);
+                          }}
+                          className="w-4 h-4 rounded-full bg-white/10 hover:bg-red-500/80 hover:text-white flex items-center justify-center text-white/50 transition-all cursor-pointer"
+                        >
+                          <X className="w-2.5 h-2.5" />
+                        </button>
                       </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={galleryConfig.useDefault}
-                          onChange={(e) => setGalleryConfig({ ...galleryConfig, useDefault: e.target.checked })}
-                          className="sr-only peer"
-                        />
-                        <div className="w-11 h-6 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#4A9B7F]"></div>
-                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : selectedMenu === 'blogs' ? (
+              /* Blogs Form */
+              <div className="space-y-6">
+                {/* Default Toggle Section */}
+                <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl">
+                  <div>
+                    <h3 className="font-bold text-sm">Default Data Settings</h3>
+                    <p className="text-white/50 text-xs mt-0.5">
+                      Show standard hardcoded frontend blog posts alongside or instead of custom articles
+                    </p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={blogConfig.useDefault}
+                      onChange={(e) => setBlogConfig({ ...blogConfig, useDefault: e.target.checked })}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#4A9B7F]"></div>
+                  </label>
+                </div>
+
+                <div className="flex justify-between items-center mb-6">
+                  <div>
+                    <h3 className="text-white font-bold font-serif text-xl">Manage Custom Blogs</h3>
+                    <p className="text-white/50 text-xs mt-1">Publish wildlife stories, photography tips, and updates.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBlogEditItem({
+                        id: '',
+                        title: '',
+                        excerpt: '',
+                        image: '',
+                        date: new Date().toISOString().split('T')[0],
+                        category: 'Wildlife',
+                        readTime: '5 min read',
+                        author: {
+                          name: '',
+                          role: '',
+                          avatar: ''
+                        },
+                        introduction: '',
+                        content: [
+                          { type: 'paragraph', value: '' }
+                        ]
+                      });
+                      setIsBlogModalOpen(true);
+                    }}
+                    className="flex items-center gap-2 px-5 py-2.5 bg-emerald hover:bg-emerald/80 text-white rounded-full font-bold text-xs uppercase tracking-wider transition-all"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Create Blog Post
+                  </button>
+                </div>
+
+                {blogArticles.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center p-12 bg-white/[0.02] border border-dashed border-white/10 rounded-3xl">
+                    <BookOpen className="w-8 h-8 text-white/20 mb-3" />
+                    <p className="text-white/60 font-bold text-sm">No custom blog articles yet</p>
+                    <p className="text-white/40 text-xs mt-1">Click "Create Blog Post" to publish your first article.</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {blogArticles.map((article) => (
+                      <div key={article.id} className="bg-white/[0.02] border border-white/10 rounded-3xl p-5 relative group hover:border-white/20 transition-all flex flex-col justify-between">
+                        <div>
+                          <div className="relative aspect-[16/9] rounded-2xl overflow-hidden bg-white/5 border border-white/10 mb-4 flex items-center justify-center">
+                            {article.image ? (
+                              <Image
+                                src={article.image}
+                                alt={article.title}
+                                fill
+                                className="object-cover"
+                              />
+                            ) : (
+                              <BookOpen className="w-12 h-12 text-white/25" />
+                            )}
+                            <div className="absolute top-3 right-3 bg-black/60 backdrop-blur-md px-3 py-1 rounded-full border border-white/10">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-white">{article.category}</span>
+                            </div>
+                          </div>
+                          <h4 className="font-serif font-bold text-white text-lg truncate mb-1">{article.title || 'Untitled Article'}</h4>
+                          <div className="flex items-center gap-2 mb-2 text-white/40 text-xs font-semibold">
+                            <span>{article.date}</span>
+                            <span>•</span>
+                            <span>{article.readTime}</span>
+                          </div>
+                          <p className="text-white/50 text-xs leading-relaxed line-clamp-2 mb-4">
+                            {article.excerpt || 'No summary excerpt provided.'}
+                          </p>
+                        </div>
+
+                        {/* Actions */}
+                        <div className="flex items-center justify-between border-t border-white/5 pt-4 mt-auto">
+                          <span className="text-[#4A9B7F] text-xs font-bold truncate max-w-[150px]">
+                            Slug: {article.id}
+                          </span>
+
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBlogEditItem(JSON.parse(JSON.stringify(article)));
+                                setIsBlogModalOpen(true);
+                              }}
+                              className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-white/80 hover:text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteBlogArticle(article.id)}
+                              className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 hover:bg-red-500 border border-red-500/20 hover:border-red-500/50 text-red-400 hover:text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : selectedMenu === 'packages' ? (
+              /* Packages Management Form */
+              <div className="space-y-6">
+                {/* Switcher & Create Button */}
+                {editingPackage === null ? (
+                  <div>
+                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+                      <div>
+                        <h3 className="text-white font-serif font-bold text-2xl">Tour Packages Manager</h3>
+                        <p className="text-white/50 text-xs mt-1">Add, update, or remove Inbound and Outbound tour packages.</p>
+                      </div>
+
+                      <div className="flex gap-2">
+                        {packagesList.length === 0 && (
+                          <button
+                            type="button"
+                            onClick={handleSeedPackages}
+                            className="flex items-center gap-2 px-5 py-2.5 bg-emerald/20 hover:bg-emerald/30 border border-emerald/30 text-emerald rounded-full font-bold text-xs uppercase tracking-wider transition-all"
+                          >
+                            <Sparkles className="w-4 h-4" />
+                            Seed Defaults
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingPackage({
+                              id: '',
+                              title: '',
+                              description: '',
+                              longDescription: '',
+                              duration: '',
+                              price: 0,
+                              image: '',
+                              category: 'Wildlife Safari',
+                              highlights: [],
+                              color: '#D4AF37',
+                              tourType: 'Expedition',
+                              tourMood: 'Mixed',
+                              includes: [],
+                              excludes: [],
+                              keyDestinations: [],
+                              itinerary: [],
+                              useDefault: false,
+                              wildlife: []
+                            });
+                            setActiveFormTab('basic');
+                          }}
+                          className="flex items-center gap-2 px-5 py-2.5 bg-emerald hover:bg-emerald/80 text-white rounded-full font-bold text-xs uppercase tracking-wider transition-all"
+                        >
+                          <Plus className="w-4 h-4" />
+                          Create Package
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="flex justify-between items-center mb-6">
-                      <h3 className="text-white font-bold font-serif text-xl">Manage Gallery Images</h3>
+                    {/* Sub Tab Switcher */}
+                    <div className="flex border-b border-white/10 mb-6 font-semibold">
                       <button
                         type="button"
                         onClick={() => {
-                          setGalleryEditItem({
-                            id: Math.random().toString(36).substring(2, 9),
-                            url: '',
-                            title: '',
-                            location: '',
-                            category: 'Wild Animals',
-                            description: ''
-                          });
-                          setIsGalleryModalOpen(true);
+                          setActivePackageType('inbound');
+                          setEditingPackage(null);
                         }}
-                        className="flex items-center gap-2 px-5 py-2.5 bg-emerald hover:bg-emerald/80 text-white rounded-full font-bold text-xs uppercase tracking-wider transition-all"
+                        className={`px-6 py-3 text-sm font-bold tracking-wide uppercase border-b-2 transition-all ${activePackageType === 'inbound'
+                            ? 'border-emerald text-emerald bg-white/[0.02]'
+                            : 'border-transparent text-white/55 hover:text-white hover:bg-white/[0.01]'
+                          }`}
                       >
-                        <Plus className="w-4 h-4" />
-                        Create Gallery Item
+                        Inbound Tours
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActivePackageType('outbound');
+                          setEditingPackage(null);
+                        }}
+                        className={`px-6 py-3 text-sm font-bold tracking-wide uppercase border-b-2 transition-all ${activePackageType === 'outbound'
+                            ? 'border-emerald text-emerald bg-white/[0.02]'
+                            : 'border-transparent text-white/55 hover:text-white hover:bg-white/[0.01]'
+                          }`}
+                      >
+                        Outbound Tours
                       </button>
                     </div>
 
-                    {galleryConfig.images.length === 0 ? (
+                    {/* Packages Grid */}
+                    {packagesList.length === 0 ? (
                       <div className="flex flex-col items-center justify-center p-12 bg-white/[0.02] border border-dashed border-white/10 rounded-3xl">
-                        <ImageIcon className="w-8 h-8 text-white/20 mb-3" />
-                        <p className="text-white/60 font-bold text-sm">No gallery items added yet</p>
-                        <p className="text-white/40 text-xs mt-1">Click "Create Gallery Item" to add your first photo.</p>
+                        <TreePine className="w-8 h-8 text-white/20 mb-3" />
+                        <p className="text-white/60 font-bold text-sm">No packages found in this section</p>
+                        <p className="text-white/40 text-xs mt-1">Click "Seed Defaults" to pre-populate or "Create Package" to make one.</p>
                       </div>
                     ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {galleryConfig.images.map((item, index) => (
-                          <div key={item.id} className="bg-white/[0.02] border border-white/10 rounded-3xl p-5 relative group hover:border-white/20 transition-all flex flex-col justify-between">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {packagesList.map((pkg) => (
+                          <div key={pkg.id} className="bg-white/[0.02] border border-white/10 rounded-3xl p-5 relative group hover:border-white/20 transition-all flex flex-col justify-between">
                             <div>
-                              <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-white/5 border border-white/10 mb-4 flex items-center justify-center">
-                                {item.url ? (
+                              <div className="relative aspect-[16/9] rounded-2xl overflow-hidden bg-white/5 border border-white/10 mb-4 flex items-center justify-center">
+                                {pkg.image ? (
                                   <Image
-                                    src={item.url}
-                                    alt={item.title}
+                                    src={pkg.image}
+                                    alt={pkg.title}
                                     fill
                                     className="object-cover"
                                   />
@@ -2708,73 +3443,45 @@ export default function AdminDashboard() {
                                   <ImageIcon className="w-12 h-12 text-white/25" />
                                 )}
                                 <div className="absolute top-3 right-3 bg-black/60 backdrop-blur-md px-3 py-1 rounded-full border border-white/10">
-                                  <span className="text-[10px] font-bold uppercase tracking-wider text-white">{item.category}</span>
+                                  <span className="text-[10px] font-bold uppercase tracking-wider text-white">{pkg.category}</span>
+                                </div>
+                                <div className="absolute bottom-3 left-3 bg-[#062b6e] backdrop-blur-md px-3 py-1 rounded-full border border-white/10">
+                                  <span className="text-[10px] font-bold tracking-wider text-emerald">{pkg.duration}</span>
                                 </div>
                               </div>
-                              <h4 className="font-serif font-bold text-white text-base truncate mb-1">{item.title || 'Untitled Image'}</h4>
-                              <p className="text-[#4A9B7F] text-xs font-semibold mb-2">{item.location || 'No Location Specified'}</p>
-                              {item.description && (
-                                <p className="text-white/50 text-xs leading-relaxed line-clamp-2 italic mb-4">
-                                  "{item.description}"
-                                </p>
-                              )}
+                              <h4 className="font-serif font-bold text-white text-lg truncate mb-1">{pkg.title || 'Untitled Package'}</h4>
+                              <p className="text-white/50 text-xs leading-relaxed line-clamp-2 mb-2">{pkg.description || 'No description provided.'}</p>
+                              <div className="flex gap-2 items-center mb-4">
+                                <span className="text-white/40 text-xs font-semibold">Price:</span>
+                                {pkg.discountPrice ? (
+                                  <>
+                                    <span className="text-white/45 text-sm line-through">{activePackageType === 'outbound' ? 'LKR ' : '$'}{pkg.price}</span>
+                                    <span className="text-emerald text-base font-bold">{activePackageType === 'outbound' ? 'LKR ' : '$'}{pkg.discountPrice}</span>
+                                  </>
+                                ) : (
+                                  <span className="text-emerald text-base font-bold">{activePackageType === 'outbound' ? 'LKR ' : '$'}{pkg.price}</span>
+                                )}
+                              </div>
                             </div>
 
-                            {/* Actions */}
                             <div className="flex items-center justify-between border-t border-white/5 pt-4 mt-auto">
-                              <div className="flex gap-1.5">
-                                <button
-                                  type="button"
-                                  disabled={index === 0}
-                                  onClick={() => {
-                                    const newItems = [...galleryConfig.images];
-                                    const temp = newItems[index];
-                                    newItems[index] = newItems[index - 1];
-                                    newItems[index - 1] = temp;
-                                    setGalleryConfig({ ...galleryConfig, images: newItems });
-                                  }}
-                                  className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white transition-all disabled:opacity-30 disabled:pointer-events-none"
-                                >
-                                  <ChevronUp className="w-4 h-4" />
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={index === galleryConfig.images.length - 1}
-                                  onClick={() => {
-                                    const newItems = [...galleryConfig.images];
-                                    const temp = newItems[index];
-                                    newItems[index] = newItems[index + 1];
-                                    newItems[index + 1] = temp;
-                                    setGalleryConfig({ ...galleryConfig, images: newItems });
-                                  }}
-                                  className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white transition-all disabled:opacity-30 disabled:pointer-events-none"
-                                >
-                                  <ChevronDown className="w-4 h-4" />
-                                </button>
-                              </div>
-
+                              <span className="text-white/30 text-[10px] font-bold uppercase tracking-wider">ID: {pkg.id}</span>
                               <div className="flex gap-2">
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setGalleryEditItem(item);
-                                    setIsGalleryModalOpen(true);
+                                    setEditingPackage(pkg);
+                                    setActiveFormTab('basic');
                                   }}
-                                  className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-white/80 hover:text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
+                                  className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-white/10 text-white rounded-lg text-xs font-bold transition-all border border-white/5"
                                 >
                                   <Edit className="w-3.5 h-3.5" />
                                   Edit
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    if (confirm('Are you sure you want to delete this gallery item?')) {
-                                      const newItems = galleryConfig.images.filter((g) => g.id !== item.id);
-                                      setGalleryConfig({ ...galleryConfig, images: newItems });
-                                      showFeedback('success', `Gallery item removed (Save to apply changes).`);
-                                    }
-                                  }}
-                                  className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 hover:bg-red-500 border border-red-500/20 hover:border-red-500/50 text-red-400 hover:text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
+                                  onClick={() => handleDeletePackage(pkg.id)}
+                                  className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg text-xs font-bold transition-all border border-red-500/5"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                   Delete
@@ -2785,1724 +3492,1477 @@ export default function AdminDashboard() {
                         ))}
                       </div>
                     )}
-
-                    {/* Category Management Section */}
-                    <div className="border-t border-white/10 pt-6 mt-8">
-                      <h3 className="text-white font-bold font-serif text-xl mb-4">Manage Categories</h3>
-                      
-                      <div className="flex gap-3 mb-4">
-                        <input
-                          type="text"
-                          value={newCategoryInput}
-                          onChange={(e) => setNewCategoryInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              const trimmed = newCategoryInput.trim();
-                              if (trimmed) {
-                                const currentCats = galleryConfig.categories || ['Wild Animals', 'Beaches', 'Waterfalls', 'Safari'];
-                                if (currentCats.includes(trimmed)) {
-                                  alert('Category already exists.');
-                                  return;
-                                }
-                                setGalleryConfig({
-                                  ...galleryConfig,
-                                  categories: [...currentCats, trimmed]
-                                });
-                                setNewCategoryInput('');
-                                showFeedback('success', `Category "${trimmed}" added (Save changes to apply).`);
-                              }
-                            }
-                          }}
-                          placeholder="Enter a new category name (e.g. Historical Places)..."
-                          className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm font-semibold"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const trimmed = newCategoryInput.trim();
-                            if (trimmed) {
-                              const currentCats = galleryConfig.categories || ['Wild Animals', 'Beaches', 'Waterfalls', 'Safari'];
-                              if (currentCats.includes(trimmed)) {
-                                alert('Category already exists.');
-                                return;
-                              }
-                              setGalleryConfig({
-                                ...galleryConfig,
-                                categories: [...currentCats, trimmed]
-                              });
-                              setNewCategoryInput('');
-                              showFeedback('success', `Category "${trimmed}" added (Save changes to apply).`);
-                            }
-                          }}
-                          className="bg-emerald/20 hover:bg-emerald/30 border border-emerald/30 text-emerald px-6 rounded-xl flex items-center justify-center font-bold text-xs uppercase tracking-wider transition-all cursor-pointer"
-                        >
-                          Add Category
-                        </button>
-                      </div>
-
-                      <div className="flex flex-wrap gap-2.5">
-                        {(galleryConfig.categories || ['Wild Animals', 'Beaches', 'Waterfalls', 'Safari']).map((cat) => (
-                          <div
-                            key={cat}
-                            className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-full px-4 py-2 text-xs font-semibold text-white/80"
-                          >
-                            <span>{cat}</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const currentCats = galleryConfig.categories || ['Wild Animals', 'Beaches', 'Waterfalls', 'Safari'];
-                                const updatedCats = currentCats.filter((c) => c !== cat);
-                                setGalleryConfig({
-                                  ...galleryConfig,
-                                  categories: updatedCats
-                                });
-                                showFeedback('success', `Category "${cat}" deleted (Save changes to apply).`);
-                              }}
-                              className="w-4 h-4 rounded-full bg-white/10 hover:bg-red-500/80 hover:text-white flex items-center justify-center text-white/50 transition-all cursor-pointer"
-                            >
-                              <X className="w-2.5 h-2.5" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                ) : selectedMenu === 'packages' ? (
-                  /* Packages Management Form */
-                  <div className="space-y-6">
-                    {/* Switcher & Create Button */}
-                    {editingPackage === null ? (
-                      <div>
-                        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
-                          <div>
-                            <h3 className="text-white font-serif font-bold text-2xl">Tour Packages Manager</h3>
-                            <p className="text-white/50 text-xs mt-1">Add, update, or remove Inbound and Outbound tour packages.</p>
-                          </div>
-                          
-                          <div className="flex gap-2">
-                            {packagesList.length === 0 && (
-                              <button
-                                type="button"
-                                onClick={handleSeedPackages}
-                                className="flex items-center gap-2 px-5 py-2.5 bg-emerald/20 hover:bg-emerald/30 border border-emerald/30 text-emerald rounded-full font-bold text-xs uppercase tracking-wider transition-all"
-                              >
-                                <Sparkles className="w-4 h-4" />
-                                Seed Defaults
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingPackage({
-                                  id: '',
-                                  title: '',
-                                  description: '',
-                                  longDescription: '',
-                                  duration: '',
-                                  price: 0,
-                                  image: '',
-                                  category: 'Wildlife Safari',
-                                  highlights: [],
-                                  color: '#D4AF37',
-                                  tourType: 'Expedition',
-                                  tourMood: 'Mixed',
-                                  includes: [],
-                                  excludes: [],
-                                  keyDestinations: [],
-                                  itinerary: [],
-                                  useDefault: false,
-                                  wildlife: []
-                                });
-                                setActiveFormTab('basic');
-                              }}
-                              className="flex items-center gap-2 px-5 py-2.5 bg-emerald hover:bg-emerald/80 text-white rounded-full font-bold text-xs uppercase tracking-wider transition-all"
-                            >
-                              <Plus className="w-4 h-4" />
-                              Create Package
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Sub Tab Switcher */}
-                        <div className="flex border-b border-white/10 mb-6 font-semibold">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActivePackageType('inbound');
-                              setEditingPackage(null);
-                            }}
-                            className={`px-6 py-3 text-sm font-bold tracking-wide uppercase border-b-2 transition-all ${
-                              activePackageType === 'inbound'
-                                ? 'border-emerald text-emerald bg-white/[0.02]'
-                                : 'border-transparent text-white/55 hover:text-white hover:bg-white/[0.01]'
-                            }`}
-                          >
-                            Inbound Tours
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActivePackageType('outbound');
-                              setEditingPackage(null);
-                            }}
-                            className={`px-6 py-3 text-sm font-bold tracking-wide uppercase border-b-2 transition-all ${
-                              activePackageType === 'outbound'
-                                ? 'border-emerald text-emerald bg-white/[0.02]'
-                                : 'border-transparent text-white/55 hover:text-white hover:bg-white/[0.01]'
-                            }`}
-                          >
-                            Outbound Tours
-                          </button>
-                        </div>
-
-                        {/* Packages Grid */}
-                        {packagesList.length === 0 ? (
-                          <div className="flex flex-col items-center justify-center p-12 bg-white/[0.02] border border-dashed border-white/10 rounded-3xl">
-                            <TreePine className="w-8 h-8 text-white/20 mb-3" />
-                            <p className="text-white/60 font-bold text-sm">No packages found in this section</p>
-                            <p className="text-white/40 text-xs mt-1">Click "Seed Defaults" to pre-populate or "Create Package" to make one.</p>
-                          </div>
-                        ) : (
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            {packagesList.map((pkg) => (
-                              <div key={pkg.id} className="bg-white/[0.02] border border-white/10 rounded-3xl p-5 relative group hover:border-white/20 transition-all flex flex-col justify-between">
-                                <div>
-                                  <div className="relative aspect-[16/9] rounded-2xl overflow-hidden bg-white/5 border border-white/10 mb-4 flex items-center justify-center">
-                                    {pkg.image ? (
-                                      <Image
-                                        src={pkg.image}
-                                        alt={pkg.title}
-                                        fill
-                                        className="object-cover"
-                                      />
-                                    ) : (
-                                      <ImageIcon className="w-12 h-12 text-white/25" />
-                                    )}
-                                    <div className="absolute top-3 right-3 bg-black/60 backdrop-blur-md px-3 py-1 rounded-full border border-white/10">
-                                      <span className="text-[10px] font-bold uppercase tracking-wider text-white">{pkg.category}</span>
-                                    </div>
-                                    <div className="absolute bottom-3 left-3 bg-[#062b6e] backdrop-blur-md px-3 py-1 rounded-full border border-white/10">
-                                      <span className="text-[10px] font-bold tracking-wider text-emerald">{pkg.duration}</span>
-                                    </div>
-                                  </div>
-                                  <h4 className="font-serif font-bold text-white text-lg truncate mb-1">{pkg.title || 'Untitled Package'}</h4>
-                                  <p className="text-white/50 text-xs leading-relaxed line-clamp-2 mb-2">{pkg.description || 'No description provided.'}</p>
-                                  <div className="flex gap-2 items-center mb-4">
-                                    <span className="text-white/40 text-xs font-semibold">Price:</span>
-                                    {pkg.discountPrice ? (
-                                      <>
-                                        <span className="text-white/45 text-sm line-through">{activePackageType === 'outbound' ? 'LKR ' : '$'}{pkg.price}</span>
-                                        <span className="text-emerald text-base font-bold">{activePackageType === 'outbound' ? 'LKR ' : '$'}{pkg.discountPrice}</span>
-                                      </>
-                                    ) : (
-                                      <span className="text-emerald text-base font-bold">{activePackageType === 'outbound' ? 'LKR ' : '$'}{pkg.price}</span>
-                                    )}
-                                  </div>
-                                </div>
-
-                                <div className="flex items-center justify-between border-t border-white/5 pt-4 mt-auto">
-                                  <span className="text-white/30 text-[10px] font-bold uppercase tracking-wider">ID: {pkg.id}</span>
-                                  <div className="flex gap-2">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setEditingPackage(pkg);
-                                        setActiveFormTab('basic');
-                                      }}
-                                      className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-white/10 text-white rounded-lg text-xs font-bold transition-all border border-white/5"
-                                    >
-                                      <Edit className="w-3.5 h-3.5" />
-                                      Edit
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDeletePackage(pkg.id)}
-                                      className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg text-xs font-bold transition-all border border-red-500/5"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                      Delete
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      /* Editing Package Form */
-                      <form onSubmit={handleSavePackage} className="space-y-6">
-                        <div className="flex justify-between items-center mb-6">
-                          <div>
-                            <button
-                              type="button"
-                              onClick={() => setEditingPackage(null)}
-                              className="text-white/50 hover:text-white text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 mb-2 transition-colors"
-                            >
-                              &larr; Back to List
-                            </button>
-                            <h3 className="text-white font-serif font-bold text-2xl">
-                              {editingPackage.title ? `Edit: ${editingPackage.title}` : 'Create Package'}
-                            </h3>
-                          </div>
-                          
-                          <button
-                            type="submit"
-                            disabled={savingPackage}
-                            className="flex items-center gap-2 px-6 py-3 bg-emerald hover:bg-emerald/80 text-white rounded-full font-bold text-sm tracking-wider uppercase transition-all shadow-lg shadow-emerald/20 disabled:opacity-55"
-                          >
-                            {savingPackage ? (
-                              <>
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                                Saving...
-                              </>
-                            ) : (
-                              <>
-                                <Save className="w-4 h-4" />
-                                Save Package
-                              </>
-                            )}
-                          </button>
-                        </div>
-
-                        {/* Default Settings Toggle */}
-                        <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl mb-4">
-                          <div>
-                            <h4 className="text-white font-bold text-sm">Enable default package details</h4>
-                            <p className="text-white/50 text-xs mt-0.5">If checked, the frontend will use the standard hardcoded package details.</p>
-                          </div>
-                          <label className="relative inline-flex items-center cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={editingPackage.useDefault ?? false}
-                              onChange={(e) => setEditingPackage({ ...editingPackage, useDefault: e.target.checked })}
-                              className="sr-only peer"
-                            />
-                            <div className="w-11 h-6 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#4A9B7F]"></div>
-                          </label>
-                        </div>
-
-                        {/* Show Price Toggle */}
-                        <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl mb-6">
-                          <div>
-                            <h4 className="text-white font-bold text-sm">Show Price on Frontend</h4>
-                            <p className="text-white/50 text-xs mt-0.5">If disabled, the standard and discount prices will be hidden from users.</p>
-                          </div>
-                          <label className="relative inline-flex items-center cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={editingPackage.showPrice ?? true}
-                              onChange={(e) => setEditingPackage({ ...editingPackage, showPrice: e.target.checked })}
-                              className="sr-only peer"
-                            />
-                            <div className="w-11 h-6 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#4A9B7F]"></div>
-                          </label>
-                        </div>
-
-                        {/* Inner Tabs Selector */}
-                        <div className="flex bg-white/5 border border-white/15 rounded-xl p-1 mb-6 font-semibold">
-                          {(['basic', 'overview', 'itinerary', 'wildlife'] as const).map((tab) => (
-                            <button
-                              key={tab}
-                              type="button"
-                              onClick={() => setActiveFormTab(tab)}
-                              className={`flex-1 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all ${
-                                activeFormTab === tab ? 'bg-emerald text-white shadow-md' : 'text-white/60 hover:text-white'
-                              }`}
-                            >
-                              {tab}
-                            </button>
-                          ))}
-                        </div>
-
-                        {/* Tab Content 1: Basic Info */}
-                        {activeFormTab === 'basic' && (
-                          <div className="space-y-6">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                              <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                  Package Slug / ID (unique, URL safe)
-                                </label>
-                                <input
-                                  type="text"
-                                  value={editingPackage.id}
-                                  onChange={(e) => setEditingPackage({ ...editingPackage, id: e.target.value.toLowerCase().replace(/[^a-z0-9-_]/g, '-') })}
-                                  placeholder="e.g. pulli-trail"
-                                  disabled={!!packagesList.find(p => p.id === editingPackage.id)}
-                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold disabled:opacity-50"
-                                  required
-                                />
-                                <p className="text-white/40 text-[10px] mt-1">This forms the link name, e.g. /tours/pulli-trail. Cannot be changed once saved.</p>
-                              </div>
-                              <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                  Package Name / Title
-                                </label>
-                                <input
-                                  type="text"
-                                  value={editingPackage.title}
-                                  onChange={(e) => setEditingPackage({ ...editingPackage, title: e.target.value })}
-                                  placeholder="e.g. PULLI TRAIL"
-                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
-                                  required
-                                />
-                              </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                              <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                  Duration (Days / Nights)
-                                </label>
-                                <input
-                                  type="text"
-                                  value={editingPackage.duration}
-                                  onChange={(e) => setEditingPackage({ ...editingPackage, duration: e.target.value })}
-                                  placeholder="e.g. 15 Days / 14 Nights"
-                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
-                                  required
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                  Category
-                                </label>
-                                <input
-                                  type="text"
-                                  value={editingPackage.category}
-                                  onChange={(e) => setEditingPackage({ ...editingPackage, category: e.target.value })}
-                                  placeholder="e.g. Wildlife Safari"
-                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
-                                  required
-                                />
-                              </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                              <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                  Standard Price ($)
-                                </label>
-                                <input
-                                  type="number"
-                                  value={editingPackage.price || ''}
-                                  onChange={(e) => setEditingPackage({ ...editingPackage, price: parseFloat(e.target.value) || 0 })}
-                                  placeholder="e.g. 1200"
-                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
-                                  required
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                  Discount Price ($) (Optional)
-                                </label>
-                                <input
-                                  type="number"
-                                  value={editingPackage.discountPrice || ''}
-                                  onChange={(e) => setEditingPackage({ ...editingPackage, discountPrice: parseFloat(e.target.value) || undefined })}
-                                  placeholder="e.g. 1100"
-                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                  Accent Color Theme (Hex)
-                                </label>
-                                <div className="flex gap-2">
-                                  <input
-                                    type="text"
-                                    value={editingPackage.color}
-                                    onChange={(e) => setEditingPackage({ ...editingPackage, color: e.target.value })}
-                                    placeholder="e.g. #D4AF37"
-                                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
-                                    required
-                                  />
-                                  <input
-                                    type="color"
-                                    value={editingPackage.color.startsWith('#') && editingPackage.color.length === 7 ? editingPackage.color : '#D4AF37'}
-                                    onChange={(e) => setEditingPackage({ ...editingPackage, color: e.target.value })}
-                                    className="w-12 h-12 rounded-xl bg-white/5 border border-white/10 cursor-pointer overflow-hidden p-1"
-                                  />
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                              <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                  Tour Style / Type
-                                </label>
-                                <input
-                                  type="text"
-                                  value={editingPackage.tourType || ''}
-                                  onChange={(e) => setEditingPackage({ ...editingPackage, tourType: e.target.value })}
-                                  placeholder="e.g. Expedition"
-                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                  Tour Mood
-                                </label>
-                                <input
-                                  type="text"
-                                  value={editingPackage.tourMood || ''}
-                                  onChange={(e) => setEditingPackage({ ...editingPackage, tourMood: e.target.value })}
-                                  placeholder="e.g. Mixed"
-                                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
-                                />
-                              </div>
-                            </div>
-
-                            <div>
-                              <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                Small Description / Tagline
-                              </label>
-                              <textarea
-                                value={editingPackage.description}
-                                onChange={(e) => setEditingPackage({ ...editingPackage, description: e.target.value })}
-                                placeholder="e.g. Big Cat Tracking, Dry Zone Safaris..."
-                                rows={2}
-                                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm font-semibold"
-                                required
-                              />
-                            </div>
-
-                            <div>
-                              <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                Detailed Long Description
-                              </label>
-                              <textarea
-                                value={editingPackage.longDescription || ''}
-                                onChange={(e) => setEditingPackage({ ...editingPackage, longDescription: e.target.value })}
-                                placeholder="Write details about the tour..."
-                                rows={4}
-                                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
-                              />
-                            </div>
-
-                            {/* Cover Image Upload */}
-                            <div>
-                              <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                Cover Photo Image
-                              </label>
-                              <div className="flex items-center gap-6">
-                                <div className="relative w-32 aspect-video rounded-xl overflow-hidden bg-white/5 border border-white/10 flex items-center justify-center shrink-0">
-                                  {editingPackage.image ? (
-                                    <Image
-                                      src={editingPackage.image}
-                                      alt="Cover preview"
-                                      fill
-                                      className="object-cover"
-                                      unoptimized
-                                    />
-                                  ) : (
-                                    <ImageIcon className="w-8 h-8 text-white/35" />
-                                  )}
-                                  {uploading && (
-                                    <div className="absolute inset-0 bg-[#020617]/75 flex items-center justify-center">
-                                      <Loader2 className="w-5 h-5 text-emerald animate-spin" />
-                                    </div>
-                                  )}
-                                </div>
-                                <div className="space-y-2 flex-1">
-                                  <input
-                                    type="file"
-                                    onChange={handlePackageCoverUpload}
-                                    className="hidden"
-                                    id="package-cover-input"
-                                    accept="image/*"
-                                  />
-                                  <div className="flex gap-2">
-                                    <button
-                                      type="button"
-                                      onClick={() => document.getElementById('package-cover-input')?.click()}
-                                      className="flex items-center gap-2 px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-wider text-white transition-all"
-                                    >
-                                      <Upload className="w-3.5 h-3.5" />
-                                      Upload Cover Image
-                                    </button>
-                                  </div>
-                                  <input
-                                    type="text"
-                                    value={editingPackage.image}
-                                    onChange={(e) => setEditingPackage({ ...editingPackage, image: e.target.value })}
-                                    placeholder="Or paste image URL directly..."
-                                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-xs text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors"
-                                  />
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Highlights list */}
-                            <div>
-                              <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                Key Highlights (one per line)
-                              </label>
-                              <textarea
-                                value={editingPackage.highlights?.join('\n') || ''}
-                                onChange={(e) => setEditingPackage({ ...editingPackage, highlights: e.target.value.split('\n').filter(Boolean) })}
-                                placeholder="Leopard tracking with expert guides&#10;Luxury tented accommodation&#10;Night safari experiences"
-                                rows={4}
-                                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Tab Content 2: Tour Overview */}
-                        {activeFormTab === 'overview' && (
-                          <div className="space-y-6">
-                            <div>
-                              <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                This Tour Includes (one point per line)
-                              </label>
-                              <textarea
-                                value={editingPackage.includes?.join('\n') || ''}
-                                onChange={(e) => setEditingPackage({ ...editingPackage, includes: e.target.value.split('\n').filter(Boolean) })}
-                                placeholder="Accommodation: 14 nights at good 3-star hotels...&#10;Room Sharing: Accommodation based on twin sharing..."
-                                rows={6}
-                                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
-                              />
-                            </div>
-
-                            <div>
-                              <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                This Tour Excludes (one point per line)
-                              </label>
-                              <textarea
-                                value={editingPackage.excludes?.join('\n') || ''}
-                                onChange={(e) => setEditingPackage({ ...editingPackage, excludes: e.target.value.split('\n').filter(Boolean) })}
-                                placeholder="Any meals other than meals included in the hotel package.&#10;Any extra beverages or food."
-                                rows={6}
-                                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
-                              />
-                            </div>
-
-                            <div>
-                              <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                Key Destinations (one per line)
-                              </label>
-                              <textarea
-                                value={editingPackage.keyDestinations?.join('\n') || ''}
-                                onChange={(e) => setEditingPackage({ ...editingPackage, keyDestinations: e.target.value.split('\n').filter(Boolean) })}
-                                placeholder="1. Wilpattu National Park&#10;2. Horton Plains National Park"
-                                rows={4}
-                                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm font-semibold"
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Tab Content 3: Detailed Itinerary */}
-                        {activeFormTab === 'itinerary' && (
-                          <div className="space-y-6">
-                            {/* Toggle for disabling default itinerary images */}
-                            <div className="flex items-center justify-between bg-white/[0.02] border border-white/10 rounded-2xl p-4 mb-4">
-                              <div>
-                                <label className="block text-sm font-semibold text-white">Disable Default Itinerary Images</label>
-                                <p className="text-xs text-white/50 mt-0.5">When checked, default part header images are hidden and custom day-specific images are shown in the frontend itinerary.</p>
-                              </div>
-                              <input
-                                type="checkbox"
-                                checked={editingPackage.disableDefaultItineraryImages || false}
-                                onChange={(e) => {
-                                  setEditingPackage({
-                                    ...editingPackage,
-                                    disableDefaultItineraryImages: e.target.checked
-                                  });
-                                }}
-                                className="w-4 h-4 rounded border-white/10 text-emerald bg-white/5 focus:ring-emerald focus:ring-offset-obsidian cursor-pointer"
-                              />
-                            </div>
-
-                            <div className="flex justify-between items-center border-b border-white/10 pb-4">
-                              <h4 className="text-white font-bold font-serif text-lg">Itinerary Parts</h4>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const parts = editingPackage.itinerary ? [...editingPackage.itinerary] : [];
-                                  parts.push({
-                                    title: `PART ${parts.length + 1}: NEW ITINERARY REGION`,
-                                    image: '',
-                                    days: []
-                                  });
-                                  setEditingPackage({ ...editingPackage, itinerary: parts });
-                                }}
-                                className="flex items-center gap-1.5 px-4 py-2 bg-[#4A9B7F]/10 hover:bg-[#4A9B7F]/20 border border-[#4A9B7F]/20 text-[#4A9B7F] rounded-xl text-xs font-bold uppercase transition-all"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                                Add Itinerary Part
-                              </button>
-                            </div>
-
-                            {(!editingPackage.itinerary || editingPackage.itinerary.length === 0) ? (
-                              <div className="p-8 text-center bg-white/[0.01] border border-white/5 rounded-2xl text-white/40 text-xs">
-                                No itinerary parts defined. Click "Add Itinerary Part" to start building your day-by-day plan.
-                              </div>
-                            ) : (
-                              <div className="space-y-8">
-                                {editingPackage.itinerary.map((part, partIndex) => (
-                                  <div key={partIndex} className="bg-white/[0.02] border border-white/10 rounded-3xl p-5 md:p-6 space-y-6">
-                                    <div className="flex justify-between items-center gap-4">
-                                      <span className="text-[10px] font-bold uppercase tracking-widest text-[#4A9B7F]">Part #{partIndex + 1}</span>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const parts = [...(editingPackage.itinerary || [])];
-                                          parts.splice(partIndex, 1);
-                                          setEditingPackage({ ...editingPackage, itinerary: parts });
-                                        }}
-                                        className="text-red-400/60 hover:text-red-400 text-xs font-bold flex items-center gap-1 transition-colors"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                        Remove Part
-                                      </button>
-                                    </div>
-
-                                    {/* Part Title */}
-                                    <div>
-                                      <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                        Part Title (e.g. PART 1: THE NORTHERN WILDS — DAY 1-7)
-                                      </label>
-                                      <input
-                                        type="text"
-                                        value={part.title}
-                                        onChange={(e) => {
-                                          const parts = [...(editingPackage.itinerary || [])];
-                                          parts[partIndex] = { ...parts[partIndex], title: e.target.value };
-                                          setEditingPackage({ ...editingPackage, itinerary: parts });
-                                        }}
-                                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
-                                        required
-                                      />
-                                    </div>
-
-                                    {/* Part Image */}
-                                    <div>
-                                      <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                        Part Header Image URL
-                                      </label>
-                                      <div className="flex items-center gap-4">
-                                        <div className="relative w-24 aspect-video rounded-xl overflow-hidden bg-white/5 border border-white/10 flex items-center justify-center shrink-0">
-                                          {part.image ? (
-                                            <Image
-                                              src={part.image}
-                                              alt="Part Header Preview"
-                                              fill
-                                              className="object-cover"
-                                              unoptimized
-                                            />
-                                          ) : (
-                                            <ImageIcon className="w-6 h-6 text-white/25" />
-                                          )}
-                                        </div>
-                                        <div className="flex-1 space-y-2">
-                                          <input
-                                            type="file"
-                                            onChange={(e) => handleItineraryPartUpload(e, partIndex)}
-                                            className="hidden"
-                                            id={`part-img-input-${partIndex}`}
-                                            accept="image/*"
-                                          />
-                                          <button
-                                            type="button"
-                                            onClick={() => document.getElementById(`part-img-input-${partIndex}`)?.click()}
-                                            className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-[10px] font-bold uppercase tracking-wider text-white transition-all"
-                                          >
-                                            Upload Image
-                                          </button>
-                                          <input
-                                            type="text"
-                                            value={part.image}
-                                            onChange={(e) => {
-                                              const parts = [...(editingPackage.itinerary || [])];
-                                              parts[partIndex] = { ...parts[partIndex], image: e.target.value };
-                                              setEditingPackage({ ...editingPackage, itinerary: parts });
-                                            }}
-                                            placeholder="Or enter image URL..."
-                                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors"
-                                          />
-                                        </div>
-                                      </div>
-                                    </div>
-
-                                    {/* Days nested in Part */}
-                                    <div className="border-t border-white/5 pt-4 space-y-4">
-                                      <div className="flex justify-between items-center">
-                                        <h5 className="text-white/70 font-bold text-xs uppercase tracking-wide">Days in Part #{partIndex + 1}</h5>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            const parts = [...(editingPackage.itinerary || [])];
-                                            const days = parts[partIndex].days ? [...parts[partIndex].days] : [];
-                                            days.push({
-                                              day: `DAY ${days.length + 1}`,
-                                              title: 'New Day Activity',
-                                              description: '',
-                                              accommodation: '3-STAR HOTEL, FB'
-                                            });
-                                            parts[partIndex] = { ...parts[partIndex], days };
-                                            setEditingPackage({ ...editingPackage, itinerary: parts });
-                                          }}
-                                          className="flex items-center gap-1 px-3 py-1 bg-white/5 hover:bg-white/10 border border-white/10 text-white rounded-lg text-[10px] font-bold uppercase transition-all"
-                                        >
-                                          <Plus className="w-3 h-3" />
-                                          Add Day
-                                        </button>
-                                      </div>
-
-                                      {(!part.days || part.days.length === 0) ? (
-                                        <div className="p-4 text-center bg-white/[0.01] border border-dashed border-white/5 rounded-xl text-white/30 text-[10px]">
-                                          No days added yet. Click "Add Day".
-                                        </div>
-                                      ) : (
-                                        <div className="space-y-4">
-                                          {part.days.map((dayItem, dayIndex) => (
-                                            <div key={dayIndex} className="bg-white/[0.01] border border-white/5 rounded-2xl p-4 space-y-4">
-                                              <div className="flex justify-between items-center">
-                                                <span className="text-[10px] font-bold text-[#4A9B7F] bg-[#4A9B7F]/10 px-2 py-0.5 rounded-full">Day #{dayIndex + 1}</span>
-                                                <button
-                                                  type="button"
-                                                  onClick={() => {
-                                                    const parts = [...(editingPackage.itinerary || [])];
-                                                    const days = [...parts[partIndex].days];
-                                                    days.splice(dayIndex, 1);
-                                                    parts[partIndex] = { ...parts[partIndex], days };
-                                                    setEditingPackage({ ...editingPackage, itinerary: parts });
-                                                  }}
-                                                  className="text-red-400/45 hover:text-red-400 text-[10px] font-bold flex items-center gap-0.5 transition-colors"
-                                                >
-                                                  <X className="w-3 h-3" />
-                                                  Remove Day
-                                                </button>
-                                              </div>
-
-                                              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                                <div>
-                                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1.5">
-                                                    Day ID / Label (e.g. DAY 1 or DAY 3-5)
-                                                  </label>
-                                                  <input
-                                                    type="text"
-                                                    value={dayItem.day}
-                                                    onChange={(e) => {
-                                                      const parts = [...(editingPackage.itinerary || [])];
-                                                      const days = [...parts[partIndex].days];
-                                                      days[dayIndex] = { ...days[dayIndex], day: e.target.value };
-                                                      parts[partIndex] = { ...parts[partIndex], days };
-                                                      setEditingPackage({ ...editingPackage, itinerary: parts });
-                                                    }}
-                                                    className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald font-semibold"
-                                                    required
-                                                  />
-                                                </div>
-                                                <div className="md:col-span-2">
-                                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1.5">
-                                                    Day Activity / Title
-                                                  </label>
-                                                  <input
-                                                    type="text"
-                                                    value={dayItem.title}
-                                                    onChange={(e) => {
-                                                      const parts = [...(editingPackage.itinerary || [])];
-                                                      const days = [...parts[partIndex].days];
-                                                      days[dayIndex] = { ...days[dayIndex], title: e.target.value };
-                                                      parts[partIndex] = { ...parts[partIndex], days };
-                                                      setEditingPackage({ ...editingPackage, itinerary: parts });
-                                                    }}
-                                                    className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald font-semibold"
-                                                    required
-                                                  />
-                                                </div>
-                                              </div>
-
-                                              <div>
-                                                <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1.5">
-                                                  Accommodation details & Meal plan (e.g. HOTEL, FB)
-                                                </label>
-                                                <input
-                                                  type="text"
-                                                  value={dayItem.accommodation || ''}
-                                                  onChange={(e) => {
-                                                    const parts = [...(editingPackage.itinerary || [])];
-                                                    const days = [...parts[partIndex].days];
-                                                    days[dayIndex] = { ...days[dayIndex], accommodation: e.target.value };
-                                                    parts[partIndex] = { ...parts[partIndex], days };
-                                                    setEditingPackage({ ...editingPackage, itinerary: parts });
-                                                  }}
-                                                  placeholder="e.g. 3-STAR HOTEL, BED & BREAKFAST"
-                                                  className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald font-semibold"
-                                                />
-                                              </div>
-
-                                              <div>
-                                                <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1.5">
-                                                  Day Narrative / Description
-                                                </label>
-                                                <textarea
-                                                  value={dayItem.description}
-                                                  onChange={(e) => {
-                                                    const parts = [...(editingPackage.itinerary || [])];
-                                                    const days = [...parts[partIndex].days];
-                                                    days[dayIndex] = { ...days[dayIndex], description: e.target.value };
-                                                    parts[partIndex] = { ...parts[partIndex], days };
-                                                    setEditingPackage({ ...editingPackage, itinerary: parts });
-                                                  }}
-                                                  placeholder="Detail this day's adventures and transfers..."
-                                                  rows={4}
-                                                  className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald"
-                                                  required
-                                                />
-                                              </div>
-
-                                              {/* Day Photo Gallery Editor */}
-                                              <div className="space-y-3 pt-2 border-t border-white/5">
-                                                <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50">
-                                                  Day-Specific Photo Gallery (URLs / Files)
-                                                </label>
-
-                                                {/* Thumbnail Previews */}
-                                                {(dayItem.images || []).length > 0 && (
-                                                  <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
-                                                    {(dayItem.images || []).map((imgUrl, imgIndex) => (
-                                                      <div key={imgIndex} className="relative aspect-video rounded-xl bg-white/5 border border-white/10 overflow-hidden group">
-                                                        <img
-                                                          src={imgUrl}
-                                                          alt={`Day ${dayIndex + 1} Image ${imgIndex + 1}`}
-                                                          className="object-cover w-full h-full"
-                                                        />
-                                                        <button
-                                                          type="button"
-                                                          onClick={() => {
-                                                            const parts = [...(editingPackage.itinerary || [])];
-                                                            const days = [...parts[partIndex].days];
-                                                            const images = [...(days[dayIndex].images || [])];
-                                                            images.splice(imgIndex, 1);
-                                                            days[dayIndex] = { ...days[dayIndex], images };
-                                                            parts[partIndex] = { ...parts[partIndex], days };
-                                                            setEditingPackage({ ...editingPackage, itinerary: parts });
-                                                          }}
-                                                          className="absolute top-1.5 right-1.5 p-1 bg-black/60 rounded-full text-red-400 hover:text-red-300 opacity-0 group-hover:opacity-100 transition-opacity duration-200 cursor-pointer"
-                                                          title="Remove Image"
-                                                        >
-                                                          <X className="w-3.5 h-3.5" />
-                                                        </button>
-                                                      </div>
-                                                    ))}
-                                                  </div>
-                                                )}
-
-                                                {/* Add URL / Upload File Controls */}
-                                                <div className="flex flex-col sm:flex-row gap-3">
-                                                  {/* File Upload Input */}
-                                                  <div>
-                                                    <input
-                                                      type="file"
-                                                      onChange={async (e) => {
-                                                        const files = e.target.files;
-                                                        if (!files || files.length === 0) return;
-                                                        setUploading(true);
-                                                        try {
-                                                          const url = await uploadImageFile(files[0]);
-                                                          const parts = [...(editingPackage.itinerary || [])];
-                                                          const days = [...parts[partIndex].days];
-                                                          const images = [...(days[dayIndex].images || []), url];
-                                                          days[dayIndex] = { ...days[dayIndex], images };
-                                                          parts[partIndex] = { ...parts[partIndex], days };
-                                                          setEditingPackage({ ...editingPackage, itinerary: parts });
-                                                          showFeedback('success', 'Day photo uploaded successfully!');
-                                                        } catch (err) {
-                                                          console.error(err);
-                                                          showFeedback('error', 'Failed to upload day photo.');
-                                                        } finally {
-                                                          setUploading(false);
-                                                        }
-                                                      }}
-                                                      className="hidden"
-                                                      id={`day-img-input-${partIndex}-${dayIndex}`}
-                                                      accept="image/*"
-                                                    />
-                                                    <button
-                                                      type="button"
-                                                      onClick={() => document.getElementById(`day-img-input-${partIndex}-${dayIndex}`)?.click()}
-                                                      className="w-full sm:w-auto px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-wider text-white transition-all whitespace-nowrap cursor-pointer"
-                                                    >
-                                                      Upload Photo
-                                                    </button>
-                                                  </div>
-
-                                                  {/* Image URL input */}
-                                                  <div className="flex-1 flex gap-2">
-                                                    <input
-                                                      type="text"
-                                                      placeholder="Or enter image URL and click Add..."
-                                                      id={`day-img-url-input-${partIndex}-${dayIndex}`}
-                                                      onKeyDown={(e) => {
-                                                        if (e.key === 'Enter') {
-                                                          e.preventDefault();
-                                                          const inputEl = e.currentTarget;
-                                                          const value = inputEl.value.trim();
-                                                          if (value) {
-                                                            const parts = [...(editingPackage.itinerary || [])];
-                                                            const days = [...parts[partIndex].days];
-                                                            const images = [...(days[dayIndex].images || []), value];
-                                                            days[dayIndex] = { ...days[dayIndex], images };
-                                                            parts[partIndex] = { ...parts[partIndex], days };
-                                                            setEditingPackage({ ...editingPackage, itinerary: parts });
-                                                            inputEl.value = '';
-                                                          }
-                                                        }
-                                                      }}
-                                                      className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald font-semibold"
-                                                    />
-                                                    <button
-                                                      type="button"
-                                                      onClick={() => {
-                                                        const inputEl = document.getElementById(`day-img-url-input-${partIndex}-${dayIndex}`) as HTMLInputElement;
-                                                        const value = inputEl?.value.trim();
-                                                        if (value) {
-                                                          const parts = [...(editingPackage.itinerary || [])];
-                                                          const days = [...parts[partIndex].days];
-                                                          const images = [...(days[dayIndex].images || []), value];
-                                                          days[dayIndex] = { ...days[dayIndex], images };
-                                                          parts[partIndex] = { ...parts[partIndex], days };
-                                                          setEditingPackage({ ...editingPackage, itinerary: parts });
-                                                          inputEl.value = '';
-                                                        }
-                                                      }}
-                                                      className="px-4 py-2 bg-[#4A9B7F]/10 hover:bg-[#4A9B7F]/20 border border-[#4A9B7F]/20 text-[#4A9B7F] rounded-xl text-xs font-bold uppercase transition-all cursor-pointer whitespace-nowrap"
-                                                    >
-                                                      Add URL
-                                                    </button>
-                                                  </div>
-                                                </div>
-                                              </div>
-                                            </div>
-                                          ))}
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Tab Content 4: Wildlife Sights */}
-                        {activeFormTab === 'wildlife' && (
-                          <div className="space-y-6">
-                            <div className="flex justify-between items-center border-b border-white/10 pb-4">
-                              <h4 className="text-white font-bold font-serif text-lg">Wildlife Sights Highlights</h4>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const list = editingPackage.wildlife ? [...editingPackage.wildlife] : [];
-                                  list.push({
-                                    name: 'New Wildlife Animal',
-                                    image: ''
-                                  });
-                                  setEditingPackage({ ...editingPackage, wildlife: list });
-                                }}
-                                className="flex items-center gap-1.5 px-4 py-2 bg-[#4A9B7F]/10 hover:bg-[#4A9B7F]/20 border border-[#4A9B7F]/20 text-[#4A9B7F] rounded-xl text-xs font-bold uppercase transition-all"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                                Add Wildlife Sight
-                              </button>
-                            </div>
-
-                            {(!editingPackage.wildlife || editingPackage.wildlife.length === 0) ? (
-                              <div className="p-8 text-center bg-white/[0.01] border border-white/5 rounded-2xl text-white/40 text-xs">
-                                No wildlife highlights defined. Click "Add Wildlife Sight" to list animals travelers might spot.
-                              </div>
-                            ) : (
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                {editingPackage.wildlife.map((item, index) => (
-                                  <div key={index} className="bg-white/[0.02] border border-white/10 rounded-3xl p-5 space-y-4 relative">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const list = [...(editingPackage.wildlife || [])];
-                                        list.splice(index, 1);
-                                        setEditingPackage({ ...editingPackage, wildlife: list });
-                                      }}
-                                      className="absolute top-4 right-4 text-red-400/50 hover:text-red-400 transition-colors"
-                                    >
-                                      <X className="w-4 h-4" />
-                                    </button>
-
-                                    <div>
-                                      <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                        Animal / Sight Name
-                                      </label>
-                                      <input
-                                        type="text"
-                                        value={item.name}
-                                        onChange={(e) => {
-                                          const list = [...(editingPackage.wildlife || [])];
-                                          list[index] = { ...list[index], name: e.target.value };
-                                          setEditingPackage({ ...editingPackage, wildlife: list });
-                                        }}
-                                        placeholder="e.g. Sri Lankan Leopard"
-                                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
-                                        required
-                                      />
-                                    </div>
-
-                                    {/* Image upload */}
-                                    <div>
-                                      <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                                        Animal Photo URL
-                                      </label>
-                                      <div className="flex items-center gap-4">
-                                        <div className="relative w-20 aspect-square rounded-xl overflow-hidden bg-white/5 border border-white/10 flex items-center justify-center shrink-0">
-                                          {item.image ? (
-                                            <Image
-                                              src={item.image}
-                                              alt={item.name}
-                                              fill
-                                              className="object-cover"
-                                              unoptimized
-                                            />
-                                          ) : (
-                                            <ImageIcon className="w-6 h-6 text-white/25" />
-                                          )}
-                                        </div>
-                                        <div className="flex-1 space-y-2">
-                                          <input
-                                            type="file"
-                                            onChange={(e) => handleWildlifeImageUpload(e, index)}
-                                            className="hidden"
-                                            id={`wildlife-img-input-${index}`}
-                                            accept="image/*"
-                                          />
-                                          <button
-                                            type="button"
-                                            onClick={() => document.getElementById(`wildlife-img-input-${index}`)?.click()}
-                                            className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-[10px] font-bold uppercase tracking-wider text-white transition-all"
-                                          >
-                                            Upload Photo
-                                          </button>
-                                          <input
-                                            type="text"
-                                            value={item.image}
-                                            onChange={(e) => {
-                                              const list = [...(editingPackage.wildlife || [])];
-                                              list[index] = { ...list[index], image: e.target.value };
-                                              setEditingPackage({ ...editingPackage, wildlife: list });
-                                            }}
-                                            placeholder="Or enter URL..."
-                                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors"
-                                          />
-                                        </div>
-                                      </div>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </form>
-                    )}
-                  </div>
-                ) : selectedMenu === 'inbound-packages' ? (
-                  /* Inbound Packages Display Panel */
-                  <div className="space-y-6">
-                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2">
-                      <div>
-                        <h3 className="text-white font-serif font-bold text-2xl">Inbound Tour Packages</h3>
-                        <p className="text-white/50 text-xs mt-1">
-                          Client-provided inbound tour packages — {dummyInboundTours.length} packages loaded from inbound-details.md
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          setLoading(true);
-                          try {
-                            for (const tour of dummyInboundTours) {
-                              const docRef = doc(db, 'packages', 'inbound', 'tours', tour.id);
-                              await setDoc(docRef, tour);
-                            }
-                            showFeedback('success', `${dummyInboundTours.length} inbound packages pushed to Firestore successfully!`);
-                          } catch (err: any) {
-                            console.error(err);
-                            showFeedback('error', 'Failed to push packages to Firestore.');
-                          } finally {
-                            setLoading(false);
-                          }
-                        }}
-                        className="flex items-center gap-2 px-5 py-2.5 bg-emerald hover:bg-emerald/80 text-white rounded-full font-bold text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald/20"
-                      >
-                        <Upload className="w-4 h-4" />
-                        Push to Firestore
-                      </button>
-                    </div>
-
-                    {/* Tour Cards Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      {dummyInboundTours.map((tour) => (
-                        <div
-                          key={tour.id}
-                          className="bg-white/[0.02] border border-white/10 rounded-3xl overflow-hidden hover:border-white/20 transition-all group"
-                        >
-                          {/* Image Header */}
-                          <div className="relative h-48 overflow-hidden">
-                            <div
-                              className="absolute inset-0 bg-cover bg-center group-hover:scale-105 transition-transform duration-500"
-                              style={{ backgroundImage: `url(${tour.image})` }}
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a1a] via-[#0a0a1a]/40 to-transparent" />
-                            <div className="absolute top-3 left-3 flex gap-2 flex-wrap">
-                              <span className="bg-emerald/90 text-white text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full">
-                                {tour.category}
-                              </span>
-                              <span className="bg-black/60 backdrop-blur-md text-white/80 text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full border border-white/10">
-                                {tour.tourType}
-                              </span>
-                            </div>
-                            <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between">
-                              <div>
-                                <p className="text-emerald text-[10px] font-bold uppercase tracking-widest mb-0.5">{tour.duration}</p>
-                                <h4 className="font-serif text-white font-bold text-xl leading-tight">{tour.title}</h4>
-                              </div>
-                              <div className="text-right">
-                                <p className="text-white/50 text-[10px]">from</p>
-                                <p className="text-emerald font-bold text-lg">${tour.price}</p>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Card Body */}
-                          <div className="p-5 space-y-4">
-                            <p className="text-white/70 text-sm leading-relaxed">{tour.description}</p>
-
-                            {/* Key Destinations */}
-                            {tour.keyDestinations && tour.keyDestinations.length > 0 && (
-                              <div>
-                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Key Destinations</p>
-                                <div className="flex flex-wrap gap-1.5">
-                                  {tour.keyDestinations.map((dest) => (
-                                    <span
-                                      key={dest}
-                                      className="bg-white/5 border border-white/10 text-white/70 text-[10px] font-semibold px-2.5 py-1 rounded-full"
-                                    >
-                                      {dest}
-                                    </span>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Highlights */}
-                            {tour.highlights && tour.highlights.length > 0 && (
-                              <div>
-                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Highlights</p>
-                                <ul className="space-y-1">
-                                  {tour.highlights.slice(0, 4).map((h) => (
-                                    <li key={h} className="flex items-start gap-2 text-white/60 text-xs">
-                                      <CheckCircle className="w-3.5 h-3.5 text-emerald shrink-0 mt-0.5" />
-                                      {h}
-                                    </li>
-                                  ))}
-                                  {tour.highlights.length > 4 && (
-                                    <li className="text-white/30 text-xs pl-5">+{tour.highlights.length - 4} more highlights...</li>
-                                  )}
-                                </ul>
-                              </div>
-                            )}
-
-                            {/* Itinerary Summary */}
-                            {tour.itinerary && tour.itinerary.length > 0 && (
-                              <div>
-                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">
-                                  Itinerary — {tour.itinerary.length} Part{tour.itinerary.length > 1 ? 's' : ''}
-                                </p>
-                                <div className="space-y-1.5">
-                                  {tour.itinerary.map((part, pi) => (
-                                    <div key={pi} className="flex items-start gap-2">
-                                      <span className="bg-emerald/20 text-emerald text-[9px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0 mt-0.5">
-                                        P{pi + 1}
-                                      </span>
-                                      <div>
-                                        <p className="text-white/70 text-[10px] font-semibold leading-tight">{part.title}</p>
-                                        <p className="text-white/35 text-[10px]">{part.days.length} day{part.days.length > 1 ? 's' : ''}</p>
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Includes / Excludes */}
-                            <div className="grid grid-cols-2 gap-3 border-t border-white/5 pt-4">
-                              <div>
-                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Includes</p>
-                                <ul className="space-y-1">
-                                  {(tour.includes || []).slice(0, 3).map((inc, i) => (
-                                    <li key={i} className="flex items-start gap-1.5 text-[10px] text-white/50">
-                                      <CheckCircle className="w-3 h-3 text-emerald shrink-0 mt-0.5" />
-                                      {inc.split(':')[0]}
-                                    </li>
-                                  ))}
-                                </ul>
-                              </div>
-                              <div>
-                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Excludes</p>
-                                <ul className="space-y-1">
-                                  {(tour.excludes || []).slice(0, 3).map((exc, i) => (
-                                    <li key={i} className="flex items-start gap-1.5 text-[10px] text-white/50">
-                                      <X className="w-3 h-3 text-red-400 shrink-0 mt-0.5" />
-                                      {exc}
-                                    </li>
-                                  ))}
-                                </ul>
-                              </div>
-                            </div>
-
-                            {/* Wildlife / Attractions */}
-                            {tour.wildlife && tour.wildlife.length > 0 && (
-                              <div className="border-t border-white/5 pt-4">
-                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Attractions & Highlights</p>
-                                <div className="flex gap-2">
-                                  {tour.wildlife.map((w) => (
-                                    <div key={w.name} className="relative flex-1 aspect-square rounded-xl overflow-hidden min-w-0">
-                                      <div
-                                        className="absolute inset-0 bg-cover bg-center"
-                                        style={{ backgroundImage: `url(${w.image})` }}
-                                      />
-                                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent" />
-                                      <p className="absolute bottom-1 left-1 right-1 text-white text-[8px] font-bold leading-tight text-center">
-                                        {w.name}
-                                      </p>
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Package ID Badge */}
-                            <div className="border-t border-white/5 pt-3 flex items-center justify-between">
-                              <span className="text-white/25 text-[10px] font-mono">ID: {tour.id}</span>
-                              <span
-                                className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full"
-                                style={{ backgroundColor: `${tour.color}22`, color: tour.color, border: `1px solid ${tour.color}44` }}
-                              >
-                                {tour.tourMood}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Info Notice */}
-                    <div className="bg-emerald/5 border border-emerald/20 rounded-2xl p-5 flex items-start gap-4">
-                      <Sparkles className="w-5 h-5 text-emerald shrink-0 mt-0.5" />
-                      <div>
-                        <p className="text-emerald font-bold text-sm mb-1">About These Packages</p>
-                        <p className="text-white/60 text-xs leading-relaxed">
-                          These {dummyInboundTours.length} inbound packages are sourced from the client-provided
-                          <span className="text-white/80 font-semibold"> inbound-details.md</span> file and stored in{' '}
-                          <span className="text-white/80 font-semibold">lib/dummy_inbound_data.ts</span>. They are automatically
-                          merged with the existing wildlife inbound tours and displayed on the website's tours section. 
-                          Use the <span className="text-emerald font-bold">Push to Firestore</span> button above to save them
-                          to the database for full admin management via the <span className="text-white/80 font-semibold">Tour Packages</span> section.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                ) : selectedMenu === 'outbound-packages' ? (
-                  /* Outbound Packages Display Panel */
-                  <div className="space-y-6">
-                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2">
-                      <div>
-                        <h3 className="text-white font-serif font-bold text-2xl">Outbound Tour Packages</h3>
-                        <p className="text-white/50 text-xs mt-1">
-                          Client-provided outbound tour packages — {dummyOutboundTours.length} packages loaded from outbound-details.md
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          setLoading(true);
-                          try {
-                            for (const tour of dummyOutboundTours) {
-                              const docRef = doc(db, 'packages', 'outbound', 'tours', tour.id);
-                              await setDoc(docRef, tour);
-                            }
-                            showFeedback('success', `${dummyOutboundTours.length} outbound packages pushed to Firestore successfully!`);
-                          } catch (err: any) {
-                            console.error(err);
-                            showFeedback('error', 'Failed to push packages to Firestore.');
-                          } finally {
-                            setLoading(false);
-                          }
-                        }}
-                        className="flex items-center gap-2 px-5 py-2.5 bg-emerald hover:bg-emerald/80 text-white rounded-full font-bold text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald/20"
-                      >
-                        <Upload className="w-4 h-4" />
-                        Push to Firestore
-                      </button>
-                    </div>
-
-                    {/* Tour Cards Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      {dummyOutboundTours.map((tour) => (
-                        <div
-                          key={tour.id}
-                          className="bg-white/[0.02] border border-white/10 rounded-3xl overflow-hidden hover:border-white/20 transition-all group"
-                        >
-                          {/* Image Header */}
-                          <div className="relative h-48 overflow-hidden">
-                            <div
-                              className="absolute inset-0 bg-cover bg-center group-hover:scale-105 transition-transform duration-500"
-                              style={{ backgroundImage: `url(${tour.image})` }}
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a1a] via-[#0a0a1a]/40 to-transparent" />
-                            <div className="absolute top-3 left-3 flex gap-2 flex-wrap">
-                              <span className="bg-emerald/90 text-white text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full">
-                                {tour.category}
-                              </span>
-                              <span className="bg-black/60 backdrop-blur-md text-white/80 text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full border border-white/10">
-                                {tour.tourType}
-                              </span>
-                            </div>
-                            <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between">
-                              <div>
-                                <p className="text-emerald text-[10px] font-bold uppercase tracking-widest mb-0.5">{tour.duration}</p>
-                                <h4 className="font-serif text-white font-bold text-xl leading-tight">{tour.title}</h4>
-                              </div>
-                              <div className="text-right">
-                                <p className="text-white/50 text-[10px]">from</p>
-                                <p className="text-emerald font-bold text-lg">LKR {tour.price?.toLocaleString() || tour.price}</p>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Card Body */}
-                          <div className="p-5 space-y-4">
-                            <p className="text-white/70 text-sm leading-relaxed">{tour.description}</p>
-
-                            {/* Key Destinations */}
-                            {tour.keyDestinations && tour.keyDestinations.length > 0 && (
-                              <div>
-                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Key Destinations</p>
-                                <div className="flex flex-wrap gap-1.5">
-                                  {tour.keyDestinations.map((dest) => (
-                                    <span
-                                      key={dest}
-                                      className="bg-white/5 border border-white/10 text-white/70 text-[10px] font-semibold px-2.5 py-1 rounded-full"
-                                    >
-                                      {dest}
-                                    </span>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Highlights */}
-                            {tour.highlights && tour.highlights.length > 0 && (
-                              <div>
-                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Highlights</p>
-                                <ul className="space-y-1">
-                                  {tour.highlights.slice(0, 4).map((h) => (
-                                    <li key={h} className="flex items-start gap-2 text-white/60 text-xs">
-                                      <CheckCircle className="w-3.5 h-3.5 text-emerald shrink-0 mt-0.5" />
-                                      {h}
-                                    </li>
-                                  ))}
-                                  {tour.highlights.length > 4 && (
-                                    <li className="text-white/30 text-xs pl-5">+{tour.highlights.length - 4} more highlights...</li>
-                                  )}
-                                </ul>
-                              </div>
-                            )}
-
-                            {/* Itinerary Summary */}
-                            {tour.itinerary && tour.itinerary.length > 0 && (
-                              <div>
-                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">
-                                  Itinerary — {tour.itinerary.length} Part{tour.itinerary.length > 1 ? 's' : ''}
-                                </p>
-                                <div className="space-y-1.5">
-                                  {tour.itinerary.map((part, pi) => (
-                                    <div key={pi} className="flex items-start gap-2">
-                                      <span className="bg-emerald/20 text-emerald text-[9px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0 mt-0.5">
-                                        P{pi + 1}
-                                      </span>
-                                      <div>
-                                        <p className="text-white/70 text-[10px] font-semibold leading-tight">{part.title}</p>
-                                        <p className="text-white/35 text-[10px]">{part.days.length} day{part.days.length > 1 ? 's' : ''}</p>
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Includes / Excludes */}
-                            <div className="grid grid-cols-2 gap-3 border-t border-white/5 pt-4">
-                              <div>
-                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Includes</p>
-                                <ul className="space-y-1">
-                                  {(tour.includes || []).slice(0, 3).map((inc, i) => (
-                                    <li key={i} className="flex items-start gap-1.5 text-[10px] text-white/50">
-                                      <CheckCircle className="w-3 h-3 text-emerald shrink-0 mt-0.5" />
-                                      {inc.split(':')[0]}
-                                    </li>
-                                  ))}
-                                </ul>
-                              </div>
-                              <div>
-                                <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Excludes</p>
-                                <ul className="space-y-1">
-                                  {(tour.excludes || []).slice(0, 3).map((exc, i) => (
-                                    <li key={i} className="flex items-start gap-1.5 text-[10px] text-white/50">
-                                      <X className="w-3 h-3 text-red-400 shrink-0 mt-0.5" />
-                                      {exc}
-                                    </li>
-                                  ))}
-                                </ul>
-                              </div>
-                            </div>
-
-                            {/* Package ID Badge */}
-                            <div className="border-t border-white/5 pt-3 flex items-center justify-between">
-                              <span className="text-white/25 text-[10px] font-mono">ID: {tour.id}</span>
-                              <span
-                                className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full"
-                                style={{ backgroundColor: `${tour.color}22`, color: tour.color, border: `1px solid ${tour.color}44` }}
-                              >
-                                {tour.tourMood}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Info Notice */}
-                    <div className="bg-emerald/5 border border-emerald/20 rounded-2xl p-5 flex items-start gap-4">
-                      <Sparkles className="w-5 h-5 text-emerald shrink-0 mt-0.5" />
-                      <div>
-                        <p className="text-emerald font-bold text-sm mb-1">About These Packages</p>
-                        <p className="text-white/60 text-xs leading-relaxed">
-                          These {dummyOutboundTours.length} outbound packages are sourced from the client-provided
-                          <span className="text-white/80 font-semibold"> outbound-details.md</span> file and stored in{' '}
-                          <span className="text-white/80 font-semibold">lib/dummy_outbound_data.ts</span>. They are automatically
-                          merged with the existing outbound tours and displayed on the website's tours section. 
-                          Use the <span className="text-emerald font-bold">Push to Firestore</span> button above to save them
-                          to the database for full admin management via the <span className="text-white/80 font-semibold">Tour Packages</span> section.
-                        </p>
-                      </div>
-                    </div>
                   </div>
                 ) : (
-                  /* Hero Form */
-                  <div className="space-y-8">
-                    {/* Default Hero Type Selection */}
-                    <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl">
+                  /* Editing Package Form */
+                  <form onSubmit={handleSavePackage} className="space-y-6">
+                    <div className="flex justify-between items-center mb-6">
                       <div>
-                        <h3 className="font-bold text-sm">Default Hero View</h3>
-                        <p className="text-white/50 text-xs mt-0.5">
-                          Select which section should load first when users visit the website
-                        </p>
-                      </div>
-                      <div className="flex bg-black/40 rounded-full p-1 border border-white/10">
                         <button
                           type="button"
-                          onClick={async () => {
-                            setDefaultHero('inbound');
-                            await setDoc(doc(db, 'hero_settings', 'global'), { defaultType: 'inbound' }, { merge: true });
-                            showFeedback('success', 'Default hero set to Inbound');
-                          }}
-                          className={`px-4 py-1.5 rounded-full text-xs font-bold uppercase transition-all ${
-                            defaultHero === 'inbound' ? 'bg-[#4A9B7F] text-white' : 'text-white/50 hover:text-white'
-                          }`}
+                          onClick={() => setEditingPackage(null)}
+                          className="text-white/50 hover:text-white text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 mb-2 transition-colors"
                         >
-                          Inbound
+                          &larr; Back to List
                         </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            setDefaultHero('outbound');
-                            await setDoc(doc(db, 'hero_settings', 'global'), { defaultType: 'outbound' }, { merge: true });
-                            showFeedback('success', 'Default hero set to Outbound');
-                          }}
-                          className={`px-4 py-1.5 rounded-full text-xs font-bold uppercase transition-all ${
-                            defaultHero === 'outbound' ? 'bg-[#E07B45] text-white' : 'text-white/50 hover:text-white'
-                          }`}
-                        >
-                          Outbound
-                        </button>
+                        <h3 className="text-white font-serif font-bold text-2xl">
+                          {editingPackage.title ? `Edit: ${editingPackage.title}` : 'Create Package'}
+                        </h3>
                       </div>
+
+                      <button
+                        type="submit"
+                        disabled={savingPackage}
+                        className="flex items-center gap-2 px-6 py-3 bg-emerald hover:bg-emerald/80 text-white rounded-full font-bold text-sm tracking-wider uppercase transition-all shadow-lg shadow-emerald/20 disabled:opacity-55"
+                      >
+                        {savingPackage ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            Saving...
+                          </>
+                        ) : (
+                          <>
+                            <Save className="w-4 h-4" />
+                            Save Package
+                          </>
+                        )}
+                      </button>
                     </div>
 
-                    {/* Default Toggle Section */}
-                    <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl">
+                    {/* Default Settings Toggle */}
+                    <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl mb-4">
                       <div>
-                        <h3 className="font-bold text-sm">Default Data Settings</h3>
-                        <p className="text-white/50 text-xs mt-0.5">
-                          Use standard hardcoded frontend values instead of customized fields
-                        </p>
+                        <h4 className="text-white font-bold text-sm">Enable default package details</h4>
+                        <p className="text-white/50 text-xs mt-0.5">If checked, the frontend will use the standard hardcoded package details.</p>
                       </div>
                       <label className="relative inline-flex items-center cursor-pointer">
                         <input
                           type="checkbox"
-                          checked={settings.useDefault}
-                          onChange={(e) => setSettings({ ...settings, useDefault: e.target.checked })}
+                          checked={editingPackage.useDefault ?? false}
+                          onChange={(e) => setEditingPackage({ ...editingPackage, useDefault: e.target.checked })}
                           className="sr-only peer"
                         />
                         <div className="w-11 h-6 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#4A9B7F]"></div>
                       </label>
                     </div>
 
-                    {/* Form fields - disabled if default data is active */}
-                    <div className={`space-y-6 transition-opacity duration-300 ${settings.useDefault ? 'opacity-40 pointer-events-none' : ''}`}>
-
-                      {/* Text Header inputs */}
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div>
-                          <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                            Main Title
-                          </label>
-                          <input
-                            type="text"
-                            value={settings.mainHeader}
-                            onChange={(e) => setSettings({ ...settings, mainHeader: e.target.value.toUpperCase() })}
-                            placeholder="e.g. THE WILDLIFE"
-                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                            Subtitle Accent
-                          </label>
-                          <input
-                            type="text"
-                            value={settings.subHeading}
-                            onChange={(e) => setSettings({ ...settings, subHeading: e.target.value.toUpperCase() })}
-                            placeholder="e.g. OF SRI LANKA"
-                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Description Input */}
+                    {/* Show Price Toggle */}
+                    <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl mb-6">
                       <div>
-                        <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                          Description
-                        </label>
-                        <textarea
-                          value={settings.description}
-                          onChange={(e) => setSettings({ ...settings, description: e.target.value })}
-                          placeholder="e.g. Discover the extraordinary biodiversity..."
-                          rows={3}
-                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
-                        />
+                        <h4 className="text-white font-bold text-sm">Show Price on Frontend</h4>
+                        <p className="text-white/50 text-xs mt-0.5">If disabled, the standard and discount prices will be hidden from users.</p>
                       </div>
+                      <label className="relative inline-flex items-center cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editingPackage.showPrice ?? true}
+                          onChange={(e) => setEditingPackage({ ...editingPackage, showPrice: e.target.checked })}
+                          className="sr-only peer"
+                        />
+                        <div className="w-11 h-6 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#4A9B7F]"></div>
+                      </label>
+                    </div>
 
-                      {/* Tabs Toggle for Images */}
-                      <div className="border-t border-white/10 pt-6">
-                        <div className="flex justify-between items-center mb-6">
-                          <div className="flex bg-white/5 border border-white/5 rounded-full p-1">
-                            <button
-                              type="button"
-                              onClick={() => setImageTab('desktop')}
-                              className={`flex items-center gap-2 px-5 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all ${imageTab === 'desktop' ? 'bg-emerald text-white' : 'text-white/50 hover:text-white/80'
-                                }`}
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              Desktop Assets
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setImageTab('mobile')}
-                              className={`flex items-center gap-2 px-5 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all ${imageTab === 'mobile' ? 'bg-emerald text-white' : 'text-white/50 hover:text-white/80'
-                                }`}
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              Mobile Assets
-                            </button>
-                          </div>
-
-                          <span className="text-white/40 text-xs font-bold">
-                            {activeImages.length} / 10 images
-                          </span>
-                        </div>
-
-                        {/* Upload Box */}
-                        <div
-                          onClick={() => activeImages.length < 10 && fileInputRef.current?.click()}
-                          className={`border-2 border-dashed border-white/10 rounded-2xl p-8 flex flex-col items-center justify-center cursor-pointer transition-all hover:border-emerald/50 hover:bg-white/[0.01] ${activeImages.length >= 10 ? 'opacity-40 cursor-not-allowed' : ''
+                    {/* Inner Tabs Selector */}
+                    <div className="flex bg-white/5 border border-white/15 rounded-xl p-1 mb-6 font-semibold">
+                      {(['basic', 'overview', 'itinerary', 'wildlife'] as const).map((tab) => (
+                        <button
+                          key={tab}
+                          type="button"
+                          onClick={() => setActiveFormTab(tab)}
+                          className={`flex-1 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all ${activeFormTab === tab ? 'bg-emerald text-white shadow-md' : 'text-white/60 hover:text-white'
                             }`}
                         >
-                          <input
-                            type="file"
-                            ref={fileInputRef}
-                            onChange={handleImageUpload}
-                            accept="image/*"
-                            className="hidden"
-                            disabled={uploading || activeImages.length >= 10}
-                          />
+                          {tab}
+                        </button>
+                      ))}
+                    </div>
 
-                          {uploading ? (
-                            <div className="flex flex-col items-center gap-3">
-                              <Loader2 className="w-8 h-8 text-emerald animate-spin" />
-                              <span className="text-sm font-semibold">Uploading to Cloudinary...</span>
-                            </div>
-                          ) : (
-                            <div className="flex flex-col items-center gap-3 text-center">
-                              <div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center text-white/60">
-                                <Upload className="w-6 h-6" />
-                              </div>
-                              <div>
-                                <span className="text-sm font-bold text-white block">
-                                  Click to upload image
-                                </span>
-                                <span className="text-white/40 text-xs mt-1 block">
-                                  Supports JPG, PNG, WEBP. Max 10 images.
-                                </span>
-                              </div>
-                            </div>
-                          )}
+                    {/* Tab Content 1: Basic Info */}
+                    {activeFormTab === 'basic' && (
+                      <div className="space-y-6">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                          <div>
+                            <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                              Package Slug / ID (unique, URL safe)
+                            </label>
+                            <input
+                              type="text"
+                              value={editingPackage.id}
+                              onChange={(e) => setEditingPackage({ ...editingPackage, id: e.target.value.toLowerCase().replace(/[^a-z0-9-_]/g, '-') })}
+                              placeholder="e.g. pulli-trail"
+                              disabled={!!packagesList.find(p => p.id === editingPackage.id)}
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold disabled:opacity-50"
+                              required
+                            />
+                            <p className="text-white/40 text-[10px] mt-1">This forms the link name, e.g. /tours/pulli-trail. Cannot be changed once saved.</p>
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                              Package Name / Title
+                            </label>
+                            <input
+                              type="text"
+                              value={editingPackage.title}
+                              onChange={(e) => setEditingPackage({ ...editingPackage, title: e.target.value })}
+                              placeholder="e.g. PULLI TRAIL"
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                              required
+                            />
+                          </div>
                         </div>
 
-                        {/* Uploaded Images Grid */}
-                        {activeImages.length > 0 && (
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6">
-                            {activeImages.map((imgUrl, index) => (
-                              <div key={index} className="relative aspect-video rounded-xl overflow-hidden group border border-white/5">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                          <div>
+                            <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                              Duration (Days / Nights)
+                            </label>
+                            <input
+                              type="text"
+                              value={editingPackage.duration}
+                              onChange={(e) => setEditingPackage({ ...editingPackage, duration: e.target.value })}
+                              placeholder="e.g. 15 Days / 14 Nights"
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                              required
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                              Category
+                            </label>
+                            <input
+                              type="text"
+                              value={editingPackage.category}
+                              onChange={(e) => setEditingPackage({ ...editingPackage, category: e.target.value })}
+                              placeholder="e.g. Wildlife Safari"
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                              required
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                          <div>
+                            <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                              Standard Price ($)
+                            </label>
+                            <input
+                              type="number"
+                              value={editingPackage.price || ''}
+                              onChange={(e) => setEditingPackage({ ...editingPackage, price: parseFloat(e.target.value) || 0 })}
+                              placeholder="e.g. 1200"
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                              required
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                              Discount Price ($) (Optional)
+                            </label>
+                            <input
+                              type="number"
+                              value={editingPackage.discountPrice || ''}
+                              onChange={(e) => setEditingPackage({ ...editingPackage, discountPrice: parseFloat(e.target.value) || undefined })}
+                              placeholder="e.g. 1100"
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                              Accent Color Theme (Hex)
+                            </label>
+                            <div className="flex gap-2">
+                              <input
+                                type="text"
+                                value={editingPackage.color}
+                                onChange={(e) => setEditingPackage({ ...editingPackage, color: e.target.value })}
+                                placeholder="e.g. #D4AF37"
+                                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                                required
+                              />
+                              <input
+                                type="color"
+                                value={editingPackage.color.startsWith('#') && editingPackage.color.length === 7 ? editingPackage.color : '#D4AF37'}
+                                onChange={(e) => setEditingPackage({ ...editingPackage, color: e.target.value })}
+                                className="w-12 h-12 rounded-xl bg-white/5 border border-white/10 cursor-pointer overflow-hidden p-1"
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                          <div>
+                            <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                              Tour Style / Type
+                            </label>
+                            <input
+                              type="text"
+                              value={editingPackage.tourType || ''}
+                              onChange={(e) => setEditingPackage({ ...editingPackage, tourType: e.target.value })}
+                              placeholder="e.g. Expedition"
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                              Tour Mood
+                            </label>
+                            <input
+                              type="text"
+                              value={editingPackage.tourMood || ''}
+                              onChange={(e) => setEditingPackage({ ...editingPackage, tourMood: e.target.value })}
+                              placeholder="e.g. Mixed"
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                            Small Description / Tagline
+                          </label>
+                          <textarea
+                            value={editingPackage.description}
+                            onChange={(e) => setEditingPackage({ ...editingPackage, description: e.target.value })}
+                            placeholder="e.g. Big Cat Tracking, Dry Zone Safaris..."
+                            rows={2}
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm font-semibold"
+                            required
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                            Detailed Long Description
+                          </label>
+                          <textarea
+                            value={editingPackage.longDescription || ''}
+                            onChange={(e) => setEditingPackage({ ...editingPackage, longDescription: e.target.value })}
+                            placeholder="Write details about the tour..."
+                            rows={4}
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
+                          />
+                        </div>
+
+                        {/* Cover Image Upload */}
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                            Cover Photo Image
+                          </label>
+                          <div className="flex items-center gap-6">
+                            <div className="relative w-32 aspect-video rounded-xl overflow-hidden bg-white/5 border border-white/10 flex items-center justify-center shrink-0">
+                              {editingPackage.image ? (
                                 <Image
-                                  src={imgUrl}
-                                  alt={`${imageTab} asset ${index + 1}`}
+                                  src={editingPackage.image}
+                                  alt="Cover preview"
                                   fill
-                                  sizes="(max-width: 768px) 50vw, 25vw"
                                   className="object-cover"
+                                  unoptimized
                                 />
-                                <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                              ) : (
+                                <ImageIcon className="w-8 h-8 text-white/35" />
+                              )}
+                              {uploading && (
+                                <div className="absolute inset-0 bg-[#020617]/75 flex items-center justify-center">
+                                  <Loader2 className="w-5 h-5 text-emerald animate-spin" />
+                                </div>
+                              )}
+                            </div>
+                            <div className="space-y-2 flex-1">
+                              <input
+                                type="file"
+                                onChange={handlePackageCoverUpload}
+                                className="hidden"
+                                id="package-cover-input"
+                                accept="image/*"
+                              />
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => document.getElementById('package-cover-input')?.click()}
+                                  className="flex items-center gap-2 px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-wider text-white transition-all"
+                                >
+                                  <Upload className="w-3.5 h-3.5" />
+                                  Upload Cover Image
+                                </button>
+                              </div>
+                              <input
+                                type="text"
+                                value={editingPackage.image}
+                                onChange={(e) => setEditingPackage({ ...editingPackage, image: e.target.value })}
+                                placeholder="Or paste image URL directly..."
+                                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-xs text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors"
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Highlights list */}
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                            Key Highlights (one per line)
+                          </label>
+                          <textarea
+                            value={editingPackage.highlights?.join('\n') || ''}
+                            onChange={(e) => setEditingPackage({ ...editingPackage, highlights: e.target.value.split('\n').filter(Boolean) })}
+                            placeholder="Leopard tracking with expert guides&#10;Luxury tented accommodation&#10;Night safari experiences"
+                            rows={4}
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Tab Content 2: Tour Overview */}
+                    {activeFormTab === 'overview' && (
+                      <div className="space-y-6">
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                            This Tour Includes (one point per line)
+                          </label>
+                          <textarea
+                            value={editingPackage.includes?.join('\n') || ''}
+                            onChange={(e) => setEditingPackage({ ...editingPackage, includes: e.target.value.split('\n').filter(Boolean) })}
+                            placeholder="Accommodation: 14 nights at good 3-star hotels...&#10;Room Sharing: Accommodation based on twin sharing..."
+                            rows={6}
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                            This Tour Excludes (one point per line)
+                          </label>
+                          <textarea
+                            value={editingPackage.excludes?.join('\n') || ''}
+                            onChange={(e) => setEditingPackage({ ...editingPackage, excludes: e.target.value.split('\n').filter(Boolean) })}
+                            placeholder="Any meals other than meals included in the hotel package.&#10;Any extra beverages or food."
+                            rows={6}
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                            Key Destinations (one per line)
+                          </label>
+                          <textarea
+                            value={editingPackage.keyDestinations?.join('\n') || ''}
+                            onChange={(e) => setEditingPackage({ ...editingPackage, keyDestinations: e.target.value.split('\n').filter(Boolean) })}
+                            placeholder="1. Wilpattu National Park&#10;2. Horton Plains National Park"
+                            rows={4}
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm font-semibold"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Tab Content 3: Detailed Itinerary */}
+                    {activeFormTab === 'itinerary' && (
+                      <div className="space-y-6">
+                        {/* Toggle for disabling default itinerary images */}
+                        <div className="flex items-center justify-between bg-white/[0.02] border border-white/10 rounded-2xl p-4 mb-4">
+                          <div>
+                            <label className="block text-sm font-semibold text-white">Disable Default Itinerary Images</label>
+                            <p className="text-xs text-white/50 mt-0.5">When checked, default part header images are hidden and custom day-specific images are shown in the frontend itinerary.</p>
+                          </div>
+                          <input
+                            type="checkbox"
+                            checked={editingPackage.disableDefaultItineraryImages || false}
+                            onChange={(e) => {
+                              setEditingPackage({
+                                ...editingPackage,
+                                disableDefaultItineraryImages: e.target.checked
+                              });
+                            }}
+                            className="w-4 h-4 rounded border-white/10 text-emerald bg-white/5 focus:ring-emerald focus:ring-offset-obsidian cursor-pointer"
+                          />
+                        </div>
+
+                        <div className="flex justify-between items-center border-b border-white/10 pb-4">
+                          <h4 className="text-white font-bold font-serif text-lg">Itinerary Parts</h4>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const parts = editingPackage.itinerary ? [...editingPackage.itinerary] : [];
+                              parts.push({
+                                title: `PART ${parts.length + 1}: NEW ITINERARY REGION`,
+                                image: '',
+                                days: []
+                              });
+                              setEditingPackage({ ...editingPackage, itinerary: parts });
+                            }}
+                            className="flex items-center gap-1.5 px-4 py-2 bg-[#4A9B7F]/10 hover:bg-[#4A9B7F]/20 border border-[#4A9B7F]/20 text-[#4A9B7F] rounded-xl text-xs font-bold uppercase transition-all"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            Add Itinerary Part
+                          </button>
+                        </div>
+
+                        {(!editingPackage.itinerary || editingPackage.itinerary.length === 0) ? (
+                          <div className="p-8 text-center bg-white/[0.01] border border-white/5 rounded-2xl text-white/40 text-xs">
+                            No itinerary parts defined. Click "Add Itinerary Part" to start building your day-by-day plan.
+                          </div>
+                        ) : (
+                          <div className="space-y-8">
+                            {editingPackage.itinerary.map((part, partIndex) => (
+                              <div key={partIndex} className="bg-white/[0.02] border border-white/10 rounded-3xl p-5 md:p-6 space-y-6">
+                                <div className="flex justify-between items-center gap-4">
+                                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#4A9B7F]">Part #{partIndex + 1}</span>
                                   <button
                                     type="button"
-                                    onClick={() => handleDeleteImage(index)}
-                                    className="w-8 h-8 rounded-full bg-red-500/80 hover:bg-red-500 flex items-center justify-center text-white transition-colors"
+                                    onClick={() => {
+                                      const parts = [...(editingPackage.itinerary || [])];
+                                      parts.splice(partIndex, 1);
+                                      setEditingPackage({ ...editingPackage, itinerary: parts });
+                                    }}
+                                    className="text-red-400/60 hover:text-red-400 text-xs font-bold flex items-center gap-1 transition-colors"
                                   >
-                                    <Trash2 className="w-4 h-4" />
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Remove Part
                                   </button>
+                                </div>
+
+                                {/* Part Title */}
+                                <div>
+                                  <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                                    Part Title (e.g. PART 1: THE NORTHERN WILDS — DAY 1-7)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={part.title}
+                                    onChange={(e) => {
+                                      const parts = [...(editingPackage.itinerary || [])];
+                                      parts[partIndex] = { ...parts[partIndex], title: e.target.value };
+                                      setEditingPackage({ ...editingPackage, itinerary: parts });
+                                    }}
+                                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                                    required
+                                  />
+                                </div>
+
+                                {/* Part Image */}
+                                <div>
+                                  <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                                    Part Header Image URL
+                                  </label>
+                                  <div className="flex items-center gap-4">
+                                    <div className="relative w-24 aspect-video rounded-xl overflow-hidden bg-white/5 border border-white/10 flex items-center justify-center shrink-0">
+                                      {part.image ? (
+                                        <Image
+                                          src={part.image}
+                                          alt="Part Header Preview"
+                                          fill
+                                          className="object-cover"
+                                          unoptimized
+                                        />
+                                      ) : (
+                                        <ImageIcon className="w-6 h-6 text-white/25" />
+                                      )}
+                                    </div>
+                                    <div className="flex-1 space-y-2">
+                                      <input
+                                        type="file"
+                                        onChange={(e) => handleItineraryPartUpload(e, partIndex)}
+                                        className="hidden"
+                                        id={`part-img-input-${partIndex}`}
+                                        accept="image/*"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => document.getElementById(`part-img-input-${partIndex}`)?.click()}
+                                        className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-[10px] font-bold uppercase tracking-wider text-white transition-all"
+                                      >
+                                        Upload Image
+                                      </button>
+                                      <input
+                                        type="text"
+                                        value={part.image}
+                                        onChange={(e) => {
+                                          const parts = [...(editingPackage.itinerary || [])];
+                                          parts[partIndex] = { ...parts[partIndex], image: e.target.value };
+                                          setEditingPackage({ ...editingPackage, itinerary: parts });
+                                        }}
+                                        placeholder="Or enter image URL..."
+                                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Days nested in Part */}
+                                <div className="border-t border-white/5 pt-4 space-y-4">
+                                  <div className="flex justify-between items-center">
+                                    <h5 className="text-white/70 font-bold text-xs uppercase tracking-wide">Days in Part #{partIndex + 1}</h5>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const parts = [...(editingPackage.itinerary || [])];
+                                        const days = parts[partIndex].days ? [...parts[partIndex].days] : [];
+                                        days.push({
+                                          day: `DAY ${days.length + 1}`,
+                                          title: 'New Day Activity',
+                                          description: '',
+                                          accommodation: '3-STAR HOTEL, FB'
+                                        });
+                                        parts[partIndex] = { ...parts[partIndex], days };
+                                        setEditingPackage({ ...editingPackage, itinerary: parts });
+                                      }}
+                                      className="flex items-center gap-1 px-3 py-1 bg-white/5 hover:bg-white/10 border border-white/10 text-white rounded-lg text-[10px] font-bold uppercase transition-all"
+                                    >
+                                      <Plus className="w-3 h-3" />
+                                      Add Day
+                                    </button>
+                                  </div>
+
+                                  {(!part.days || part.days.length === 0) ? (
+                                    <div className="p-4 text-center bg-white/[0.01] border border-dashed border-white/5 rounded-xl text-white/30 text-[10px]">
+                                      No days added yet. Click "Add Day".
+                                    </div>
+                                  ) : (
+                                    <div className="space-y-4">
+                                      {part.days.map((dayItem, dayIndex) => (
+                                        <div key={dayIndex} className="bg-white/[0.01] border border-white/5 rounded-2xl p-4 space-y-4">
+                                          <div className="flex justify-between items-center">
+                                            <span className="text-[10px] font-bold text-[#4A9B7F] bg-[#4A9B7F]/10 px-2 py-0.5 rounded-full">Day #{dayIndex + 1}</span>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                const parts = [...(editingPackage.itinerary || [])];
+                                                const days = [...parts[partIndex].days];
+                                                days.splice(dayIndex, 1);
+                                                parts[partIndex] = { ...parts[partIndex], days };
+                                                setEditingPackage({ ...editingPackage, itinerary: parts });
+                                              }}
+                                              className="text-red-400/45 hover:text-red-400 text-[10px] font-bold flex items-center gap-0.5 transition-colors"
+                                            >
+                                              <X className="w-3 h-3" />
+                                              Remove Day
+                                            </button>
+                                          </div>
+
+                                          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                            <div>
+                                              <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1.5">
+                                                Day ID / Label (e.g. DAY 1 or DAY 3-5)
+                                              </label>
+                                              <input
+                                                type="text"
+                                                value={dayItem.day}
+                                                onChange={(e) => {
+                                                  const parts = [...(editingPackage.itinerary || [])];
+                                                  const days = [...parts[partIndex].days];
+                                                  days[dayIndex] = { ...days[dayIndex], day: e.target.value };
+                                                  parts[partIndex] = { ...parts[partIndex], days };
+                                                  setEditingPackage({ ...editingPackage, itinerary: parts });
+                                                }}
+                                                className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald font-semibold"
+                                                required
+                                              />
+                                            </div>
+                                            <div className="md:col-span-2">
+                                              <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1.5">
+                                                Day Activity / Title
+                                              </label>
+                                              <input
+                                                type="text"
+                                                value={dayItem.title}
+                                                onChange={(e) => {
+                                                  const parts = [...(editingPackage.itinerary || [])];
+                                                  const days = [...parts[partIndex].days];
+                                                  days[dayIndex] = { ...days[dayIndex], title: e.target.value };
+                                                  parts[partIndex] = { ...parts[partIndex], days };
+                                                  setEditingPackage({ ...editingPackage, itinerary: parts });
+                                                }}
+                                                className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald font-semibold"
+                                                required
+                                              />
+                                            </div>
+                                          </div>
+
+                                          <div>
+                                            <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1.5">
+                                              Accommodation details & Meal plan (e.g. HOTEL, FB)
+                                            </label>
+                                            <input
+                                              type="text"
+                                              value={dayItem.accommodation || ''}
+                                              onChange={(e) => {
+                                                const parts = [...(editingPackage.itinerary || [])];
+                                                const days = [...parts[partIndex].days];
+                                                days[dayIndex] = { ...days[dayIndex], accommodation: e.target.value };
+                                                parts[partIndex] = { ...parts[partIndex], days };
+                                                setEditingPackage({ ...editingPackage, itinerary: parts });
+                                              }}
+                                              placeholder="e.g. 3-STAR HOTEL, BED & BREAKFAST"
+                                              className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald font-semibold"
+                                            />
+                                          </div>
+
+                                          <div>
+                                            <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50 mb-1.5">
+                                              Day Narrative / Description
+                                            </label>
+                                            <textarea
+                                              value={dayItem.description}
+                                              onChange={(e) => {
+                                                const parts = [...(editingPackage.itinerary || [])];
+                                                const days = [...parts[partIndex].days];
+                                                days[dayIndex] = { ...days[dayIndex], description: e.target.value };
+                                                parts[partIndex] = { ...parts[partIndex], days };
+                                                setEditingPackage({ ...editingPackage, itinerary: parts });
+                                              }}
+                                              placeholder="Detail this day's adventures and transfers..."
+                                              rows={4}
+                                              className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald"
+                                              required
+                                            />
+                                          </div>
+
+                                          {/* Day Photo Gallery Editor */}
+                                          <div className="space-y-3 pt-2 border-t border-white/5">
+                                            <label className="block text-[10px] font-bold uppercase tracking-wider text-white/50">
+                                              Day-Specific Photo Gallery (URLs / Files)
+                                            </label>
+
+                                            {/* Thumbnail Previews */}
+                                            {(dayItem.images || []).length > 0 && (
+                                              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
+                                                {(dayItem.images || []).map((imgUrl, imgIndex) => (
+                                                  <div key={imgIndex} className="relative aspect-video rounded-xl bg-white/5 border border-white/10 overflow-hidden group">
+                                                    <img
+                                                      src={imgUrl}
+                                                      alt={`Day ${dayIndex + 1} Image ${imgIndex + 1}`}
+                                                      className="object-cover w-full h-full"
+                                                    />
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => {
+                                                        const parts = [...(editingPackage.itinerary || [])];
+                                                        const days = [...parts[partIndex].days];
+                                                        const images = [...(days[dayIndex].images || [])];
+                                                        images.splice(imgIndex, 1);
+                                                        days[dayIndex] = { ...days[dayIndex], images };
+                                                        parts[partIndex] = { ...parts[partIndex], days };
+                                                        setEditingPackage({ ...editingPackage, itinerary: parts });
+                                                      }}
+                                                      className="absolute top-1.5 right-1.5 p-1 bg-black/60 rounded-full text-red-400 hover:text-red-300 opacity-0 group-hover:opacity-100 transition-opacity duration-200 cursor-pointer"
+                                                      title="Remove Image"
+                                                    >
+                                                      <X className="w-3.5 h-3.5" />
+                                                    </button>
+                                                  </div>
+                                                ))}
+                                              </div>
+                                            )}
+
+                                            {/* Add URL / Upload File Controls */}
+                                            <div className="flex flex-col sm:flex-row gap-3">
+                                              {/* File Upload Input */}
+                                              <div>
+                                                <input
+                                                  type="file"
+                                                  onChange={async (e) => {
+                                                    const files = e.target.files;
+                                                    if (!files || files.length === 0) return;
+                                                    setUploading(true);
+                                                    try {
+                                                      const url = await uploadImageFile(files[0]);
+                                                      const parts = [...(editingPackage.itinerary || [])];
+                                                      const days = [...parts[partIndex].days];
+                                                      const images = [...(days[dayIndex].images || []), url];
+                                                      days[dayIndex] = { ...days[dayIndex], images };
+                                                      parts[partIndex] = { ...parts[partIndex], days };
+                                                      setEditingPackage({ ...editingPackage, itinerary: parts });
+                                                      showFeedback('success', 'Day photo uploaded successfully!');
+                                                    } catch (err) {
+                                                      console.error(err);
+                                                      showFeedback('error', 'Failed to upload day photo.');
+                                                    } finally {
+                                                      setUploading(false);
+                                                    }
+                                                  }}
+                                                  className="hidden"
+                                                  id={`day-img-input-${partIndex}-${dayIndex}`}
+                                                  accept="image/*"
+                                                />
+                                                <button
+                                                  type="button"
+                                                  onClick={() => document.getElementById(`day-img-input-${partIndex}-${dayIndex}`)?.click()}
+                                                  className="w-full sm:w-auto px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-wider text-white transition-all whitespace-nowrap cursor-pointer"
+                                                >
+                                                  Upload Photo
+                                                </button>
+                                              </div>
+
+                                              {/* Image URL input */}
+                                              <div className="flex-1 flex gap-2">
+                                                <input
+                                                  type="text"
+                                                  placeholder="Or enter image URL and click Add..."
+                                                  id={`day-img-url-input-${partIndex}-${dayIndex}`}
+                                                  onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                      e.preventDefault();
+                                                      const inputEl = e.currentTarget;
+                                                      const value = inputEl.value.trim();
+                                                      if (value) {
+                                                        const parts = [...(editingPackage.itinerary || [])];
+                                                        const days = [...parts[partIndex].days];
+                                                        const images = [...(days[dayIndex].images || []), value];
+                                                        days[dayIndex] = { ...days[dayIndex], images };
+                                                        parts[partIndex] = { ...parts[partIndex], days };
+                                                        setEditingPackage({ ...editingPackage, itinerary: parts });
+                                                        inputEl.value = '';
+                                                      }
+                                                    }
+                                                  }}
+                                                  className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald font-semibold"
+                                                />
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    const inputEl = document.getElementById(`day-img-url-input-${partIndex}-${dayIndex}`) as HTMLInputElement;
+                                                    const value = inputEl?.value.trim();
+                                                    if (value) {
+                                                      const parts = [...(editingPackage.itinerary || [])];
+                                                      const days = [...parts[partIndex].days];
+                                                      const images = [...(days[dayIndex].images || []), value];
+                                                      days[dayIndex] = { ...days[dayIndex], images };
+                                                      parts[partIndex] = { ...parts[partIndex], days };
+                                                      setEditingPackage({ ...editingPackage, itinerary: parts });
+                                                      inputEl.value = '';
+                                                    }
+                                                  }}
+                                                  className="px-4 py-2 bg-[#4A9B7F]/10 hover:bg-[#4A9B7F]/20 border border-[#4A9B7F]/20 text-[#4A9B7F] rounded-xl text-xs font-bold uppercase transition-all cursor-pointer whitespace-nowrap"
+                                                >
+                                                  Add URL
+                                                </button>
+                                              </div>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                             ))}
                           </div>
                         )}
                       </div>
-                    </div>
-                  </div>
+                    )}
+
+                    {/* Tab Content 4: Wildlife Sights */}
+                    {activeFormTab === 'wildlife' && (
+                      <div className="space-y-6">
+                        <div className="flex justify-between items-center border-b border-white/10 pb-4">
+                          <h4 className="text-white font-bold font-serif text-lg">Wildlife Sights Highlights</h4>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const list = editingPackage.wildlife ? [...editingPackage.wildlife] : [];
+                              list.push({
+                                name: 'New Wildlife Animal',
+                                image: ''
+                              });
+                              setEditingPackage({ ...editingPackage, wildlife: list });
+                            }}
+                            className="flex items-center gap-1.5 px-4 py-2 bg-[#4A9B7F]/10 hover:bg-[#4A9B7F]/20 border border-[#4A9B7F]/20 text-[#4A9B7F] rounded-xl text-xs font-bold uppercase transition-all"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            Add Wildlife Sight
+                          </button>
+                        </div>
+
+                        {(!editingPackage.wildlife || editingPackage.wildlife.length === 0) ? (
+                          <div className="p-8 text-center bg-white/[0.01] border border-white/5 rounded-2xl text-white/40 text-xs">
+                            No wildlife highlights defined. Click "Add Wildlife Sight" to list animals travelers might spot.
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {editingPackage.wildlife.map((item, index) => (
+                              <div key={index} className="bg-white/[0.02] border border-white/10 rounded-3xl p-5 space-y-4 relative">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const list = [...(editingPackage.wildlife || [])];
+                                    list.splice(index, 1);
+                                    setEditingPackage({ ...editingPackage, wildlife: list });
+                                  }}
+                                  className="absolute top-4 right-4 text-red-400/50 hover:text-red-400 transition-colors"
+                                >
+                                  <X className="w-4 h-4" />
+                                </button>
+
+                                <div>
+                                  <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                                    Animal / Sight Name
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={item.name}
+                                    onChange={(e) => {
+                                      const list = [...(editingPackage.wildlife || [])];
+                                      list[index] = { ...list[index], name: e.target.value };
+                                      setEditingPackage({ ...editingPackage, wildlife: list });
+                                    }}
+                                    placeholder="e.g. Sri Lankan Leopard"
+                                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                                    required
+                                  />
+                                </div>
+
+                                {/* Image upload */}
+                                <div>
+                                  <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                                    Animal Photo URL
+                                  </label>
+                                  <div className="flex items-center gap-4">
+                                    <div className="relative w-20 aspect-square rounded-xl overflow-hidden bg-white/5 border border-white/10 flex items-center justify-center shrink-0">
+                                      {item.image ? (
+                                        <Image
+                                          src={item.image}
+                                          alt={item.name}
+                                          fill
+                                          className="object-cover"
+                                          unoptimized
+                                        />
+                                      ) : (
+                                        <ImageIcon className="w-6 h-6 text-white/25" />
+                                      )}
+                                    </div>
+                                    <div className="flex-1 space-y-2">
+                                      <input
+                                        type="file"
+                                        onChange={(e) => handleWildlifeImageUpload(e, index)}
+                                        className="hidden"
+                                        id={`wildlife-img-input-${index}`}
+                                        accept="image/*"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => document.getElementById(`wildlife-img-input-${index}`)?.click()}
+                                        className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-[10px] font-bold uppercase tracking-wider text-white transition-all"
+                                      >
+                                        Upload Photo
+                                      </button>
+                                      <input
+                                        type="text"
+                                        value={item.image}
+                                        onChange={(e) => {
+                                          const list = [...(editingPackage.wildlife || [])];
+                                          list[index] = { ...list[index], image: e.target.value };
+                                          setEditingPackage({ ...editingPackage, wildlife: list });
+                                        }}
+                                        placeholder="Or enter URL..."
+                                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </form>
                 )}
               </div>
-            </div>
+            ) : selectedMenu === 'inbound-packages' ? (
+              /* Inbound Packages Display Panel */
+              <div className="space-y-6">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2">
+                  <div>
+                    <h3 className="text-white font-serif font-bold text-2xl">Inbound Tour Packages</h3>
+                    <p className="text-white/50 text-xs mt-1">
+                      Client-provided inbound tour packages — {dummyInboundTours.length} packages loaded from inbound-details.md
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setLoading(true);
+                      try {
+                        for (const tour of dummyInboundTours) {
+                          const docRef = doc(db, 'packages', 'inbound', 'tours', tour.id);
+                          await setDoc(docRef, tour);
+                        }
+                        showFeedback('success', `${dummyInboundTours.length} inbound packages pushed to Firestore successfully!`);
+                      } catch (err: any) {
+                        console.error(err);
+                        showFeedback('error', 'Failed to push packages to Firestore.');
+                      } finally {
+                        setLoading(false);
+                      }
+                    }}
+                    className="flex items-center gap-2 px-5 py-2.5 bg-emerald hover:bg-emerald/80 text-white rounded-full font-bold text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald/20"
+                  >
+                    <Upload className="w-4 h-4" />
+                    Push to Firestore
+                  </button>
+                </div>
+
+                {/* Tour Cards Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {dummyInboundTours.map((tour) => (
+                    <div
+                      key={tour.id}
+                      className="bg-white/[0.02] border border-white/10 rounded-3xl overflow-hidden hover:border-white/20 transition-all group"
+                    >
+                      {/* Image Header */}
+                      <div className="relative h-48 overflow-hidden">
+                        <div
+                          className="absolute inset-0 bg-cover bg-center group-hover:scale-105 transition-transform duration-500"
+                          style={{ backgroundImage: `url(${tour.image})` }}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a1a] via-[#0a0a1a]/40 to-transparent" />
+                        <div className="absolute top-3 left-3 flex gap-2 flex-wrap">
+                          <span className="bg-emerald/90 text-white text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full">
+                            {tour.category}
+                          </span>
+                          <span className="bg-black/60 backdrop-blur-md text-white/80 text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full border border-white/10">
+                            {tour.tourType}
+                          </span>
+                        </div>
+                        <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between">
+                          <div>
+                            <p className="text-emerald text-[10px] font-bold uppercase tracking-widest mb-0.5">{tour.duration}</p>
+                            <h4 className="font-serif text-white font-bold text-xl leading-tight">{tour.title}</h4>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-white/50 text-[10px]">from</p>
+                            <p className="text-emerald font-bold text-lg">${tour.price}</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Card Body */}
+                      <div className="p-5 space-y-4">
+                        <p className="text-white/70 text-sm leading-relaxed">{tour.description}</p>
+
+                        {/* Key Destinations */}
+                        {tour.keyDestinations && tour.keyDestinations.length > 0 && (
+                          <div>
+                            <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Key Destinations</p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {tour.keyDestinations.map((dest) => (
+                                <span
+                                  key={dest}
+                                  className="bg-white/5 border border-white/10 text-white/70 text-[10px] font-semibold px-2.5 py-1 rounded-full"
+                                >
+                                  {dest}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Highlights */}
+                        {tour.highlights && tour.highlights.length > 0 && (
+                          <div>
+                            <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Highlights</p>
+                            <ul className="space-y-1">
+                              {tour.highlights.slice(0, 4).map((h) => (
+                                <li key={h} className="flex items-start gap-2 text-white/60 text-xs">
+                                  <CheckCircle className="w-3.5 h-3.5 text-emerald shrink-0 mt-0.5" />
+                                  {h}
+                                </li>
+                              ))}
+                              {tour.highlights.length > 4 && (
+                                <li className="text-white/30 text-xs pl-5">+{tour.highlights.length - 4} more highlights...</li>
+                              )}
+                            </ul>
+                          </div>
+                        )}
+
+                        {/* Itinerary Summary */}
+                        {tour.itinerary && tour.itinerary.length > 0 && (
+                          <div>
+                            <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">
+                              Itinerary — {tour.itinerary.length} Part{tour.itinerary.length > 1 ? 's' : ''}
+                            </p>
+                            <div className="space-y-1.5">
+                              {tour.itinerary.map((part, pi) => (
+                                <div key={pi} className="flex items-start gap-2">
+                                  <span className="bg-emerald/20 text-emerald text-[9px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0 mt-0.5">
+                                    P{pi + 1}
+                                  </span>
+                                  <div>
+                                    <p className="text-white/70 text-[10px] font-semibold leading-tight">{part.title}</p>
+                                    <p className="text-white/35 text-[10px]">{part.days.length} day{part.days.length > 1 ? 's' : ''}</p>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Includes / Excludes */}
+                        <div className="grid grid-cols-2 gap-3 border-t border-white/5 pt-4">
+                          <div>
+                            <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Includes</p>
+                            <ul className="space-y-1">
+                              {(tour.includes || []).slice(0, 3).map((inc, i) => (
+                                <li key={i} className="flex items-start gap-1.5 text-[10px] text-white/50">
+                                  <CheckCircle className="w-3 h-3 text-emerald shrink-0 mt-0.5" />
+                                  {inc.split(':')[0]}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                          <div>
+                            <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Excludes</p>
+                            <ul className="space-y-1">
+                              {(tour.excludes || []).slice(0, 3).map((exc, i) => (
+                                <li key={i} className="flex items-start gap-1.5 text-[10px] text-white/50">
+                                  <X className="w-3 h-3 text-red-400 shrink-0 mt-0.5" />
+                                  {exc}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        </div>
+
+                        {/* Wildlife / Attractions */}
+                        {tour.wildlife && tour.wildlife.length > 0 && (
+                          <div className="border-t border-white/5 pt-4">
+                            <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Attractions & Highlights</p>
+                            <div className="flex gap-2">
+                              {tour.wildlife.map((w) => (
+                                <div key={w.name} className="relative flex-1 aspect-square rounded-xl overflow-hidden min-w-0">
+                                  <div
+                                    className="absolute inset-0 bg-cover bg-center"
+                                    style={{ backgroundImage: `url(${w.image})` }}
+                                  />
+                                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent" />
+                                  <p className="absolute bottom-1 left-1 right-1 text-white text-[8px] font-bold leading-tight text-center">
+                                    {w.name}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Package ID Badge */}
+                        <div className="border-t border-white/5 pt-3 flex items-center justify-between">
+                          <span className="text-white/25 text-[10px] font-mono">ID: {tour.id}</span>
+                          <span
+                            className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full"
+                            style={{ backgroundColor: `${tour.color}22`, color: tour.color, border: `1px solid ${tour.color}44` }}
+                          >
+                            {tour.tourMood}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Info Notice */}
+                <div className="bg-emerald/5 border border-emerald/20 rounded-2xl p-5 flex items-start gap-4">
+                  <Sparkles className="w-5 h-5 text-emerald shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-emerald font-bold text-sm mb-1">About These Packages</p>
+                    <p className="text-white/60 text-xs leading-relaxed">
+                      These {dummyInboundTours.length} inbound packages are sourced from the client-provided
+                      <span className="text-white/80 font-semibold"> inbound-details.md</span> file and stored in{' '}
+                      <span className="text-white/80 font-semibold">lib/dummy_inbound_data.ts</span>. They are automatically
+                      merged with the existing wildlife inbound tours and displayed on the website's tours section.
+                      Use the <span className="text-emerald font-bold">Push to Firestore</span> button above to save them
+                      to the database for full admin management via the <span className="text-white/80 font-semibold">Tour Packages</span> section.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : selectedMenu === 'outbound-packages' ? (
+              /* Outbound Packages Display Panel */
+              <div className="space-y-6">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2">
+                  <div>
+                    <h3 className="text-white font-serif font-bold text-2xl">Outbound Tour Packages</h3>
+                    <p className="text-white/50 text-xs mt-1">
+                      Client-provided outbound tour packages — {dummyOutboundTours.length} packages loaded from outbound-details.md
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setLoading(true);
+                      try {
+                        for (const tour of dummyOutboundTours) {
+                          const docRef = doc(db, 'packages', 'outbound', 'tours', tour.id);
+                          await setDoc(docRef, tour);
+                        }
+                        showFeedback('success', `${dummyOutboundTours.length} outbound packages pushed to Firestore successfully!`);
+                      } catch (err: any) {
+                        console.error(err);
+                        showFeedback('error', 'Failed to push packages to Firestore.');
+                      } finally {
+                        setLoading(false);
+                      }
+                    }}
+                    className="flex items-center gap-2 px-5 py-2.5 bg-emerald hover:bg-emerald/80 text-white rounded-full font-bold text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald/20"
+                  >
+                    <Upload className="w-4 h-4" />
+                    Push to Firestore
+                  </button>
+                </div>
+
+                {/* Tour Cards Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {dummyOutboundTours.map((tour) => (
+                    <div
+                      key={tour.id}
+                      className="bg-white/[0.02] border border-white/10 rounded-3xl overflow-hidden hover:border-white/20 transition-all group"
+                    >
+                      {/* Image Header */}
+                      <div className="relative h-48 overflow-hidden">
+                        <div
+                          className="absolute inset-0 bg-cover bg-center group-hover:scale-105 transition-transform duration-500"
+                          style={{ backgroundImage: `url(${tour.image})` }}
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a1a] via-[#0a0a1a]/40 to-transparent" />
+                        <div className="absolute top-3 left-3 flex gap-2 flex-wrap">
+                          <span className="bg-emerald/90 text-white text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full">
+                            {tour.category}
+                          </span>
+                          <span className="bg-black/60 backdrop-blur-md text-white/80 text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full border border-white/10">
+                            {tour.tourType}
+                          </span>
+                        </div>
+                        <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between">
+                          <div>
+                            <p className="text-emerald text-[10px] font-bold uppercase tracking-widest mb-0.5">{tour.duration}</p>
+                            <h4 className="font-serif text-white font-bold text-xl leading-tight">{tour.title}</h4>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-white/50 text-[10px]">from</p>
+                            <p className="text-emerald font-bold text-lg">LKR {tour.price?.toLocaleString() || tour.price}</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Card Body */}
+                      <div className="p-5 space-y-4">
+                        <p className="text-white/70 text-sm leading-relaxed">{tour.description}</p>
+
+                        {/* Key Destinations */}
+                        {tour.keyDestinations && tour.keyDestinations.length > 0 && (
+                          <div>
+                            <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Key Destinations</p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {tour.keyDestinations.map((dest) => (
+                                <span
+                                  key={dest}
+                                  className="bg-white/5 border border-white/10 text-white/70 text-[10px] font-semibold px-2.5 py-1 rounded-full"
+                                >
+                                  {dest}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Highlights */}
+                        {tour.highlights && tour.highlights.length > 0 && (
+                          <div>
+                            <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Highlights</p>
+                            <ul className="space-y-1">
+                              {tour.highlights.slice(0, 4).map((h) => (
+                                <li key={h} className="flex items-start gap-2 text-white/60 text-xs">
+                                  <CheckCircle className="w-3.5 h-3.5 text-emerald shrink-0 mt-0.5" />
+                                  {h}
+                                </li>
+                              ))}
+                              {tour.highlights.length > 4 && (
+                                <li className="text-white/30 text-xs pl-5">+{tour.highlights.length - 4} more highlights...</li>
+                              )}
+                            </ul>
+                          </div>
+                        )}
+
+                        {/* Itinerary Summary */}
+                        {tour.itinerary && tour.itinerary.length > 0 && (
+                          <div>
+                            <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">
+                              Itinerary — {tour.itinerary.length} Part{tour.itinerary.length > 1 ? 's' : ''}
+                            </p>
+                            <div className="space-y-1.5">
+                              {tour.itinerary.map((part, pi) => (
+                                <div key={pi} className="flex items-start gap-2">
+                                  <span className="bg-emerald/20 text-emerald text-[9px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0 mt-0.5">
+                                    P{pi + 1}
+                                  </span>
+                                  <div>
+                                    <p className="text-white/70 text-[10px] font-semibold leading-tight">{part.title}</p>
+                                    <p className="text-white/35 text-[10px]">{part.days.length} day{part.days.length > 1 ? 's' : ''}</p>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Includes / Excludes */}
+                        <div className="grid grid-cols-2 gap-3 border-t border-white/5 pt-4">
+                          <div>
+                            <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Includes</p>
+                            <ul className="space-y-1">
+                              {(tour.includes || []).slice(0, 3).map((inc, i) => (
+                                <li key={i} className="flex items-start gap-1.5 text-[10px] text-white/50">
+                                  <CheckCircle className="w-3 h-3 text-emerald shrink-0 mt-0.5" />
+                                  {inc.split(':')[0]}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                          <div>
+                            <p className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-2">Excludes</p>
+                            <ul className="space-y-1">
+                              {(tour.excludes || []).slice(0, 3).map((exc, i) => (
+                                <li key={i} className="flex items-start gap-1.5 text-[10px] text-white/50">
+                                  <X className="w-3 h-3 text-red-400 shrink-0 mt-0.5" />
+                                  {exc}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        </div>
+
+                        {/* Package ID Badge */}
+                        <div className="border-t border-white/5 pt-3 flex items-center justify-between">
+                          <span className="text-white/25 text-[10px] font-mono">ID: {tour.id}</span>
+                          <span
+                            className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full"
+                            style={{ backgroundColor: `${tour.color}22`, color: tour.color, border: `1px solid ${tour.color}44` }}
+                          >
+                            {tour.tourMood}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Info Notice */}
+                <div className="bg-emerald/5 border border-emerald/20 rounded-2xl p-5 flex items-start gap-4">
+                  <Sparkles className="w-5 h-5 text-emerald shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-emerald font-bold text-sm mb-1">About These Packages</p>
+                    <p className="text-white/60 text-xs leading-relaxed">
+                      These {dummyOutboundTours.length} outbound packages are sourced from the client-provided
+                      <span className="text-white/80 font-semibold"> outbound-details.md</span> file and stored in{' '}
+                      <span className="text-white/80 font-semibold">lib/dummy_outbound_data.ts</span>. They are automatically
+                      merged with the existing outbound tours and displayed on the website's tours section.
+                      Use the <span className="text-emerald font-bold">Push to Firestore</span> button above to save them
+                      to the database for full admin management via the <span className="text-white/80 font-semibold">Tour Packages</span> section.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* Hero Form */
+              <div className="space-y-8">
+                {/* Default Hero Type Selection */}
+                <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl">
+                  <div>
+                    <h3 className="font-bold text-sm">Default Hero View</h3>
+                    <p className="text-white/50 text-xs mt-0.5">
+                      Select which section should load first when users visit the website
+                    </p>
+                  </div>
+                  <div className="flex bg-black/40 rounded-full p-1 border border-white/10">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setDefaultHero('inbound');
+                        await setDoc(doc(db, 'hero_settings', 'global'), { defaultType: 'inbound' }, { merge: true });
+                        showFeedback('success', 'Default hero set to Inbound');
+                      }}
+                      className={`px-4 py-1.5 rounded-full text-xs font-bold uppercase transition-all ${defaultHero === 'inbound' ? 'bg-[#4A9B7F] text-white' : 'text-white/50 hover:text-white'
+                        }`}
+                    >
+                      Inbound
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setDefaultHero('outbound');
+                        await setDoc(doc(db, 'hero_settings', 'global'), { defaultType: 'outbound' }, { merge: true });
+                        showFeedback('success', 'Default hero set to Outbound');
+                      }}
+                      className={`px-4 py-1.5 rounded-full text-xs font-bold uppercase transition-all ${defaultHero === 'outbound' ? 'bg-[#E07B45] text-white' : 'text-white/50 hover:text-white'
+                        }`}
+                    >
+                      Outbound
+                    </button>
+                  </div>
+                </div>
+
+                {/* Default Toggle Section */}
+                <div className="flex items-center justify-between bg-white/[0.02] border border-white/5 p-4 rounded-2xl">
+                  <div>
+                    <h3 className="font-bold text-sm">Default Data Settings</h3>
+                    <p className="text-white/50 text-xs mt-0.5">
+                      Use standard hardcoded frontend values instead of customized fields
+                    </p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={settings.useDefault}
+                      onChange={(e) => setSettings({ ...settings, useDefault: e.target.checked })}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#4A9B7F]"></div>
+                  </label>
+                </div>
+
+                {/* Form fields - disabled if default data is active */}
+                <div className={`space-y-6 transition-opacity duration-300 ${settings.useDefault ? 'opacity-40 pointer-events-none' : ''}`}>
+
+                  {/* Text Header inputs */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                        Main Title
+                      </label>
+                      <input
+                        type="text"
+                        value={settings.mainHeader}
+                        onChange={(e) => setSettings({ ...settings, mainHeader: e.target.value.toUpperCase() })}
+                        placeholder="e.g. THE WILDLIFE"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                        Subtitle Accent
+                      </label>
+                      <input
+                        type="text"
+                        value={settings.subHeading}
+                        onChange={(e) => setSettings({ ...settings, subHeading: e.target.value.toUpperCase() })}
+                        placeholder="e.g. OF SRI LANKA"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Description Input */}
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                      Description
+                    </label>
+                    <textarea
+                      value={settings.description}
+                      onChange={(e) => setSettings({ ...settings, description: e.target.value })}
+                      placeholder="e.g. Discover the extraordinary biodiversity..."
+                      rows={3}
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
+                    />
+                  </div>
+
+                  {/* Tabs Toggle for Images */}
+                  <div className="border-t border-white/10 pt-6">
+                    <div className="flex justify-between items-center mb-6">
+                      <div className="flex bg-white/5 border border-white/5 rounded-full p-1">
+                        <button
+                          type="button"
+                          onClick={() => setImageTab('desktop')}
+                          className={`flex items-center gap-2 px-5 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all ${imageTab === 'desktop' ? 'bg-emerald text-white' : 'text-white/50 hover:text-white/80'
+                            }`}
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          Desktop Assets
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setImageTab('mobile')}
+                          className={`flex items-center gap-2 px-5 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all ${imageTab === 'mobile' ? 'bg-emerald text-white' : 'text-white/50 hover:text-white/80'
+                            }`}
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          Mobile Assets
+                        </button>
+                      </div>
+
+                      <span className="text-white/40 text-xs font-bold">
+                        {activeImages.length} / 10 images
+                      </span>
+                    </div>
+
+                    {/* Upload Box */}
+                    <div
+                      onClick={() => activeImages.length < 10 && fileInputRef.current?.click()}
+                      className={`border-2 border-dashed border-white/10 rounded-2xl p-8 flex flex-col items-center justify-center cursor-pointer transition-all hover:border-emerald/50 hover:bg-white/[0.01] ${activeImages.length >= 10 ? 'opacity-40 cursor-not-allowed' : ''
+                        }`}
+                    >
+                      <input
+                        type="file"
+                        ref={fileInputRef}
+                        onChange={handleImageUpload}
+                        accept="image/*"
+                        className="hidden"
+                        disabled={uploading || activeImages.length >= 10}
+                      />
+
+                      {uploading ? (
+                        <div className="flex flex-col items-center gap-3">
+                          <Loader2 className="w-8 h-8 text-emerald animate-spin" />
+                          <span className="text-sm font-semibold">Uploading to Cloudinary...</span>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center gap-3 text-center">
+                          <div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center text-white/60">
+                            <Upload className="w-6 h-6" />
+                          </div>
+                          <div>
+                            <span className="text-sm font-bold text-white block">
+                              Click to upload image
+                            </span>
+                            <span className="text-white/40 text-xs mt-1 block">
+                              Supports JPG, PNG, WEBP. Max 10 images.
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Uploaded Images Grid */}
+                    {activeImages.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6">
+                        {activeImages.map((imgUrl, index) => (
+                          <div key={index} className="relative aspect-video rounded-xl overflow-hidden group border border-white/5">
+                            <Image
+                              src={imgUrl}
+                              alt={`${imageTab} asset ${index + 1}`}
+                              fill
+                              sizes="(max-width: 768px) 50vw, 25vw"
+                              className="object-cover"
+                            />
+                            <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteImage(index)}
+                                className="w-8 h-8 rounded-full bg-red-500/80 hover:bg-red-500 flex items-center justify-center text-white transition-colors"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
 
         {/* Create/Edit Outbound Banner Popup Modal */}
         {isBannerModalOpen && bannerEditItem && (
@@ -4656,7 +5116,7 @@ export default function AdminDashboard() {
                 {/* Media Uploaders */}
                 <div className="border-t border-white/10 pt-6 space-y-6">
                   <h4 className="text-white/60 text-xs font-bold uppercase tracking-wider">Destination Images</h4>
-                  
+
                   <input
                     type="file"
                     ref={bannerFileInputRef}
@@ -4671,7 +5131,7 @@ export default function AdminDashboard() {
                       <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">
                         Main Background Image (Optional)
                       </label>
-                      <div 
+                      <div
                         onClick={() => {
                           if (!uploading) {
                             setBannerUploadTarget('main');
@@ -4708,7 +5168,7 @@ export default function AdminDashboard() {
                       <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">
                         Card Image 1 (Top Blob) *
                       </label>
-                      <div 
+                      <div
                         onClick={() => {
                           if (!uploading) {
                             setBannerUploadTarget('card1');
@@ -4745,7 +5205,7 @@ export default function AdminDashboard() {
                       <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">
                         Card Image 2 (Bottom Blob) *
                       </label>
-                      <div 
+                      <div
                         onClick={() => {
                           if (!uploading) {
                             setBannerUploadTarget('card2');
@@ -5128,7 +5588,7 @@ export default function AdminDashboard() {
                       ))}
                       <option value="Custom">Custom / Other Category...</option>
                     </select>
-                    
+
                     {(!(galleryConfig.categories || ['Wild Animals', 'Beaches', 'Waterfalls', 'Safari']).includes(galleryEditItem.category) || galleryEditItem.category === 'Custom') && (
                       <input
                         type="text"
@@ -5199,6 +5659,468 @@ export default function AdminDashboard() {
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Create/Edit Blog Popup Modal */}
+        {isBlogModalOpen && blogEditItem && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#020617]/90 backdrop-blur-md p-4 overflow-y-auto">
+            <div className="bg-[#0b1329] border border-white/10 rounded-[2.5rem] w-full max-w-4xl p-6 md:p-8 max-h-[90vh] overflow-y-auto shadow-2xl relative my-8">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsBlogModalOpen(false);
+                  setBlogEditItem(null);
+                }}
+                className="absolute top-6 right-6 w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white transition-all border border-white/10"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              <h3 className="font-serif text-2xl md:text-3xl font-bold text-white mb-6">
+                {blogArticles.some(art => art.id === blogEditItem.id) ? 'Edit Blog Article' : 'Create Blog Article'}
+              </h3>
+
+              <form onSubmit={handleSaveBlogArticle} className="space-y-6">
+                {/* ID / Slug */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                    Article Slug / ID (URL part, lowercase & hyphens, e.g. 'tips-wildlife-sri-lanka')
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    disabled={blogArticles.some(art => art.id === blogEditItem.id)}
+                    value={blogEditItem.id}
+                    onChange={(e) => setBlogEditItem({ ...blogEditItem, id: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })}
+                    placeholder="tips-wildlife-sri-lanka"
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold disabled:opacity-50"
+                  />
+                </div>
+
+                {/* Title & Category */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                      Title
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={blogEditItem.title}
+                      onChange={(e) => setBlogEditItem({ ...blogEditItem, title: e.target.value })}
+                      placeholder="Article Title"
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                      Category
+                    </label>
+                    <select
+                      value={blogEditItem.category}
+                      onChange={(e) => setBlogEditItem({ ...blogEditItem, category: e.target.value })}
+                      className="w-full bg-[#0a1628] border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-emerald transition-colors font-semibold"
+                    >
+                      <option value="Wildlife">Wildlife</option>
+                      <option value="Photography">Photography</option>
+                      <option value="Travel Tips">Travel Tips</option>
+                      <option value="Conservation">Conservation</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Date & Read Time */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                      Date
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={blogEditItem.date}
+                      onChange={(e) => setBlogEditItem({ ...blogEditItem, date: e.target.value })}
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-emerald transition-colors font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                      Read Time (e.g. '8 min read')
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={blogEditItem.readTime}
+                      onChange={(e) => setBlogEditItem({ ...blogEditItem, readTime: e.target.value })}
+                      placeholder="e.g. 8 min read"
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                    />
+                  </div>
+                </div>
+
+                {/* Excerpt */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                    Short Excerpt (Summary for the listing page)
+                  </label>
+                  <textarea
+                    required
+                    value={blogEditItem.excerpt}
+                    onChange={(e) => setBlogEditItem({ ...blogEditItem, excerpt: e.target.value })}
+                    placeholder="Briefly describe what this blog post is about..."
+                    rows={2}
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm font-medium"
+                  />
+                </div>
+
+                {/* Main Blog Cover Image */}
+                <div className="border-t border-white/10 pt-6">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-4">
+                    Blog Cover Image
+                  </label>
+                  <div className="flex flex-col md:flex-row gap-6 items-center">
+                    <div className="relative w-40 aspect-video rounded-xl overflow-hidden border border-white/10 shrink-0 bg-white/5 flex items-center justify-center">
+                      {blogEditItem.image ? (
+                        <Image
+                          src={blogEditItem.image}
+                          alt="Cover Preview"
+                          fill
+                          className="object-cover"
+                        />
+                      ) : (
+                        <ImageIcon className="w-8 h-8 text-white/20" />
+                      )}
+                      {uploading && (
+                        <div className="absolute inset-0 bg-black/55 flex items-center justify-center">
+                          <Loader2 className="w-6 h-6 text-emerald animate-spin" />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex-1 w-full space-y-4">
+                      <input
+                        type="file"
+                        ref={blogFileInputRef}
+                        onChange={handleBlogCoverUpload}
+                        className="hidden"
+                        accept="image/*"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => blogFileInputRef.current?.click()}
+                        className="flex items-center gap-2 px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-wider text-white transition-all"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        Upload Cover Image
+                      </button>
+
+                      <input
+                        type="text"
+                        value={blogEditItem.image}
+                        onChange={(e) => setBlogEditItem({ ...blogEditItem, image: e.target.value })}
+                        placeholder="Or enter direct Image URL..."
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm font-semibold"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Author Info */}
+                <div className="border-t border-white/10 pt-6">
+                  <h4 className="text-white font-bold text-sm mb-4">Author Details</h4>
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-4">
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                        Author Name
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={blogEditItem.author.name}
+                        onChange={(e) => setBlogEditItem({
+                          ...blogEditItem,
+                          author: { ...blogEditItem.author, name: e.target.value }
+                        })}
+                        placeholder="e.g. Kavinda Perera"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                        Author Role / Subtitle
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={blogEditItem.author.role}
+                        onChange={(e) => setBlogEditItem({
+                          ...blogEditItem,
+                          author: { ...blogEditItem.author, role: e.target.value }
+                        })}
+                        placeholder="e.g. Head Naturalist"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors font-semibold"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col md:flex-row gap-6 items-center">
+                    <div className="relative w-16 h-16 rounded-full overflow-hidden border border-white/10 shrink-0 bg-white/5 flex items-center justify-center">
+                      {blogEditItem.author.avatar ? (
+                        <Image
+                          src={blogEditItem.author.avatar}
+                          alt="Avatar Preview"
+                          fill
+                          className="object-cover"
+                        />
+                      ) : (
+                        <User className="w-6 h-6 text-white/20" />
+                      )}
+                    </div>
+
+                    <div className="flex-1 w-full space-y-3">
+                      <input
+                        type="file"
+                        ref={authorAvatarFileInputRef}
+                        onChange={handleBlogAuthorAvatarUpload}
+                        className="hidden"
+                        accept="image/*"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => authorAvatarFileInputRef.current?.click()}
+                        className="flex items-center gap-2 px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-[10px] font-bold uppercase tracking-wider text-white transition-all"
+                      >
+                        <Upload className="w-3 h-3" />
+                        Upload Avatar
+                      </button>
+
+                      <input
+                        type="text"
+                        value={blogEditItem.author.avatar}
+                        onChange={(e) => setBlogEditItem({
+                          ...blogEditItem,
+                          author: { ...blogEditItem.author, avatar: e.target.value }
+                        })}
+                        placeholder="Or enter direct avatar URL..."
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-xs font-semibold"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Introduction Paragraph */}
+                <div className="border-t border-white/10 pt-6">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+                    Introduction Paragraph (Displays larger at start of the post)
+                  </label>
+                  <textarea
+                    required
+                    value={blogEditItem.introduction}
+                    onChange={(e) => setBlogEditItem({ ...blogEditItem, introduction: e.target.value })}
+                    placeholder="Enter the opening paragraph that sets the stage..."
+                    rows={4}
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm font-medium"
+                  />
+                </div>
+
+                {/* Content Sections Editor */}
+                <div className="border-t border-white/10 pt-6 space-y-4">
+                  <div className="flex justify-between items-center">
+                    <h4 className="text-white font-bold text-sm">Article Body Content Sections</h4>
+                    <p className="text-white/45 text-xs">Reorder or add paragraph, heading, quote, or list blocks.</p>
+                  </div>
+
+                  <div className="space-y-6">
+                    {blogEditItem.content.map((sec, idx) => (
+                      <div key={idx} className="bg-white/[0.02] border border-white/10 rounded-2xl p-4 space-y-3 relative group">
+                        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/5 pb-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-white/30 text-xs font-bold bg-white/5 px-2.5 py-1 rounded-md">
+                              Section #{idx + 1}
+                            </span>
+                            <select
+                              value={sec.type}
+                              onChange={(e) => {
+                                const newContent = [...blogEditItem.content];
+                                newContent[idx] = {
+                                  type: e.target.value as any,
+                                  value: e.target.value === 'list' ? [''] : ''
+                                };
+                                setBlogEditItem({ ...blogEditItem, content: newContent });
+                              }}
+                              className="bg-[#0a1628] border border-white/10 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-emerald font-semibold"
+                            >
+                              <option value="paragraph">Paragraph</option>
+                              <option value="heading">Sub-Heading</option>
+                              <option value="quote">Pull Quote</option>
+                              <option value="list">Bullet List</option>
+                            </select>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 opacity-60 group-hover:opacity-100 transition-opacity">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => {
+                                const newContent = [...blogEditItem.content];
+                                const temp = newContent[idx];
+                                newContent[idx] = newContent[idx - 1];
+                                newContent[idx - 1] = temp;
+                                setBlogEditItem({ ...blogEditItem, content: newContent });
+                              }}
+                              className="w-7 h-7 bg-white/5 hover:bg-white/10 text-white rounded-lg flex items-center justify-center transition-all disabled:opacity-30"
+                            >
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === blogEditItem.content.length - 1}
+                              onClick={() => {
+                                const newContent = [...blogEditItem.content];
+                                const temp = newContent[idx];
+                                newContent[idx] = newContent[idx + 1];
+                                newContent[idx + 1] = temp;
+                                setBlogEditItem({ ...blogEditItem, content: newContent });
+                              }}
+                              className="w-7 h-7 bg-white/5 hover:bg-white/10 text-white rounded-lg flex items-center justify-center transition-all disabled:opacity-30"
+                            >
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={blogEditItem.content.length === 1}
+                              onClick={() => {
+                                const newContent = blogEditItem.content.filter((_, sIdx) => sIdx !== idx);
+                                setBlogEditItem({ ...blogEditItem, content: newContent });
+                              }}
+                              className="w-7 h-7 bg-red-500/10 hover:bg-red-500 text-red-400 hover:text-white rounded-lg flex items-center justify-center transition-all disabled:opacity-30"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {sec.type !== 'list' ? (
+                          <textarea
+                            required
+                            value={sec.value as string}
+                            onChange={(e) => {
+                              const newContent = [...blogEditItem.content];
+                              newContent[idx] = { ...newContent[idx], value: e.target.value };
+                              setBlogEditItem({ ...blogEditItem, content: newContent });
+                            }}
+                            placeholder={
+                              sec.type === 'heading'
+                                ? 'Enter heading text...'
+                                : sec.type === 'quote'
+                                ? 'Enter inspiring blockquote...'
+                                : 'Enter paragraph text...'
+                            }
+                            rows={sec.type === 'heading' ? 1 : 3}
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
+                          />
+                        ) : (
+                          <div className="space-y-1.5">
+                            <textarea
+                              required
+                              value={Array.isArray(sec.value) ? sec.value.join('\n') : ''}
+                              onChange={(e) => {
+                                const newContent = [...blogEditItem.content];
+                                newContent[idx] = { ...newContent[idx], value: e.target.value.split('\n') };
+                                setBlogEditItem({ ...blogEditItem, content: newContent });
+                              }}
+                              placeholder="Enter list item 1&#10;Enter list item 2&#10;Enter list item 3..."
+                              rows={4}
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder:text-white/20 focus:outline-none focus:border-emerald transition-colors text-sm"
+                            />
+                            <p className="text-white/30 text-[10px]">Type each bullet item on a new line (press Enter key to start new bullet).</p>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Add content section buttons */}
+                  <div className="flex flex-wrap gap-2.5 pt-2 justify-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBlogEditItem({
+                          ...blogEditItem,
+                          content: [...blogEditItem.content, { type: 'paragraph', value: '' }]
+                        });
+                      }}
+                      className="flex items-center gap-1.5 px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-semibold text-white/80 hover:text-white transition-all"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Paragraph
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBlogEditItem({
+                          ...blogEditItem,
+                          content: [...blogEditItem.content, { type: 'heading', value: '' }]
+                        });
+                      }}
+                      className="flex items-center gap-1.5 px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-semibold text-white/80 hover:text-white transition-all"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Sub-heading
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBlogEditItem({
+                          ...blogEditItem,
+                          content: [...blogEditItem.content, { type: 'quote', value: '' }]
+                        });
+                      }}
+                      className="flex items-center gap-1.5 px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-semibold text-white/80 hover:text-white transition-all"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Pull Quote
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBlogEditItem({
+                          ...blogEditItem,
+                          content: [...blogEditItem.content, { type: 'list', value: [''] }]
+                        });
+                      }}
+                      className="flex items-center gap-1.5 px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-semibold text-white/80 hover:text-white transition-all"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Bullet List
+                    </button>
+                  </div>
+                </div>
+
+                {/* Confirm / Action Buttons */}
+                <div className="flex justify-end gap-3 border-t border-white/5 pt-6 mt-6">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsBlogModalOpen(false);
+                      setBlogEditItem(null);
+                    }}
+                    className="px-6 py-3 bg-white/5 hover:bg-white/10 border border-white/10 text-white rounded-full font-bold text-sm transition-all"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-3 bg-[#4A9B7F] hover:bg-[#3A7A63] text-white rounded-full font-bold text-sm shadow-lg shadow-[#4A9B7F]/20 transition-all flex items-center gap-2"
+                  >
+                    {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    <span>Confirm & Save Article</span>
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}

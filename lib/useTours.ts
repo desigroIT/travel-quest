@@ -36,7 +36,7 @@ export function useTours() {
 
             if (defaultTour && data.itinerary && defaultTour.itinerary) {
               data.itinerary = data.itinerary.map((part, partIndex) => {
-                const defaultPart = defaultTour.itinerary[partIndex];
+                const defaultPart = defaultTour.itinerary?.[partIndex];
                 if (!defaultPart) return part;
                 return {
                   ...part,
@@ -51,7 +51,7 @@ export function useTours() {
                 };
               });
             }
-            fetched.push({ id: doc.id, ...data });
+            fetched.push({ ...data, id: doc.id });
           });
           // Sort by title or any other deterministic field to maintain order
           fetched.sort((a, b) => a.title.localeCompare(b.title));
@@ -84,7 +84,7 @@ export function useTours() {
 
             if (defaultTour && data.itinerary && defaultTour.itinerary) {
               data.itinerary = data.itinerary.map((part, partIndex) => {
-                const defaultPart = defaultTour.itinerary[partIndex];
+                const defaultPart = defaultTour.itinerary?.[partIndex];
                 if (!defaultPart) return part;
                 return {
                   ...part,
@@ -99,7 +99,7 @@ export function useTours() {
                 };
               });
             }
-            fetched.push({ id: doc.id, ...data });
+            fetched.push({ ...data, id: doc.id });
           });
           fetched.sort((a, b) => a.title.localeCompare(b.title));
           setOutboundTours(fetched);

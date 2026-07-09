@@ -48,38 +48,42 @@ export default function BookingPage() {
       const isOutbound = outboundTours.some(t => t.id === formData.tour);
       const targetEmail = isOutbound ? "outbound@travelquest.lk" : "inbound@travelquest.lk";
 
-      // 1. Send email via FormSubmit
-      const response = await fetch(`https://formsubmit.co/ajax/${targetEmail}`, {
-        method: "POST",
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify({
-          Name: formData.fullName,
-          Email: formData.email,
-          Phone: formData.phone,
-          Tour: formData.tour,
-          GroupSize: formData.groupSize,
-          StartDate: formData.startDate,
-          ChildrenCount: formData.childrenCount,
-          ChildrenAges: formData.childrenAges,
-          SpecialRequests: formData.specialRequests,
-          _subject: `New Tour Booking Request: ${formData.tour}`,
-          _template: "table"
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to send email');
-      }
-
-      // 2. Save to Firestore
+      // 1. Save to Firestore
       await addDoc(collection(db, 'clientData', 'tour_inquiries', 'submissions'), {
         ...formData,
         createdAt: new Date().toISOString(),
         status: 'new' // possible values: new, pending, processing, completed
       });
+
+      // 2. Send email via FormSubmit
+      try {
+        const response = await fetch(`https://formsubmit.co/ajax/${targetEmail}`, {
+          method: "POST",
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          },
+          body: JSON.stringify({
+            Name: formData.fullName,
+            Email: formData.email,
+            Phone: formData.phone,
+            Tour: formData.tour,
+            GroupSize: formData.groupSize,
+            StartDate: formData.startDate,
+            ChildrenCount: formData.childrenCount,
+            ChildrenAges: formData.childrenAges,
+            SpecialRequests: formData.specialRequests,
+            _subject: `New Tour Booking Request: ${formData.tour}`,
+            _template: "table"
+          })
+        });
+
+        if (!response.ok) {
+          console.error('Failed to send email via FormSubmit');
+        }
+      } catch (emailError) {
+        console.error('Error sending email:', emailError);
+      }
 
       setStatus('success');
       

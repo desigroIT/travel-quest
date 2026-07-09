@@ -21,28 +21,7 @@ export default function ContactPage() {
     setStatus('loading');
 
     try {
-      // 1. Send email via FormSubmit
-      const response = await fetch("https://formsubmit.co/ajax/info@travelquest.lk", {
-        method: "POST",
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify({
-          Name: formData.name,
-          Email: formData.email,
-          Subject: formData.subject,
-          Message: formData.message,
-          _subject: `New Website Inquiry: ${formData.subject}`,
-          _template: "table"
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to send email');
-      }
-
-      // 2. Save to Firestore
+      // 1. Save to Firestore
       await addDoc(collection(db, 'clientData', 'contact_form', 'messages'), {
         name: formData.name,
         email: formData.email,
@@ -51,6 +30,28 @@ export default function ContactPage() {
         createdAt: new Date().toISOString(),
         readStatus: false
       });
+
+      // 2. Send email via server-side API route (avoids CORS issues)
+      try {
+        const response = await fetch("/api/contact", {
+          method: "POST",
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            name: formData.name,
+            email: formData.email,
+            subject: formData.subject,
+            message: formData.message,
+          })
+        });
+
+        if (!response.ok) {
+          console.error('Failed to send email via API route');
+        }
+      } catch (emailError) {
+        console.error('Error sending email:', emailError);
+      }
 
       setStatus('success');
       setFormData({ name: '', email: '', subject: '', message: '' });

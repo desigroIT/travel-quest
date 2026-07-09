@@ -1,12 +1,63 @@
 'use client';
 
+import { useState, useEffect } from 'react';
+import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
-import { Calendar, Clock, ArrowRight } from 'lucide-react';
-import { blogPosts } from '@/lib/blogData';
+import { Calendar, Clock, ArrowRight, Loader2 } from 'lucide-react';
+import { blogPosts, BlogPost } from '@/lib/blogData';
 
 export default function BlogPage() {
-  const posts = blogPosts;
+  const [posts, setPosts] = useState<BlogPost[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadBlogs() {
+      try {
+        // 1. Fetch Blog Config
+        const configRef = doc(db, 'blog_settings', 'config');
+        const configSnap = await getDoc(configRef);
+        const useDefault = configSnap.exists() ? (configSnap.data().useDefault ?? true) : true;
+
+        // 2. Fetch custom blogs from Firestore
+        const blogsRef = collection(db, 'blogs');
+        const snapshot = await getDocs(blogsRef);
+        const customPosts: BlogPost[] = [];
+        snapshot.forEach((doc) => {
+          customPosts.push({ id: doc.id, ...doc.data() } as unknown as BlogPost);
+        });
+
+        // Sort custom posts by date descending
+        customPosts.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+        // 3. Merge based on config
+        if (useDefault) {
+          // Merge hardcoded default blogs with custom blogs
+          setPosts([...blogPosts, ...customPosts]);
+        } else {
+          // Only show custom blogs from database
+          setPosts(customPosts);
+        }
+      } catch (err) {
+        console.error('Error loading blog posts:', err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadBlogs();
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center gap-4">
+        {/* Navbar Background to maintain styling consistency */}
+        <div className="absolute top-0 left-0 right-0 h-[100px] bg-[#003580] z-0" />
+        <Loader2 className="w-8 h-8 text-[#003580] animate-spin relative z-10" />
+        <span className="text-[#003580]/60 text-sm font-semibold relative z-10">Loading stories...</span>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 pb-20">
